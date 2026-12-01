@@ -68,6 +68,27 @@ def place_order(client, token, method, product_id=None):
     return response.json()["order"]["order_id"]
 
 
+def test_cart_add_uses_existing_product_id_and_rejects_missing_product(client, users):
+    token = users["first_token"]
+    product_id = make_product("Cart API Product")
+
+    added = client.post(
+        "/api/cart",
+        headers=auth(token),
+        json={"product_id": product_id, "quantity": 1},
+    )
+    assert added.status_code == 201
+    assert added.json()["item"]["product_id"] == product_id
+
+    missing = client.post(
+        "/api/cart",
+        headers=auth(token),
+        json={"product_id": product_id + 999999, "quantity": 1},
+    )
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "Product not found."
+
+
 # ------------------------------------------------------------------ UPI
 def test_upi_order_requires_valid_upi_id_and_marks_order_paid(client, users):
     token = users["first_token"]

@@ -12,28 +12,26 @@
 /* BACK */
 
 .track-back-btn {
-    border: 1px solid #dfe8ff;
-    background: #f1f6ff;
-    border-radius: 999px;
+    border: 1px solid #d1d5db;
+    background: #fff;
+    border-radius: 8px;
     padding: 10px 18px;
 
     display: inline-flex;
     align-items: center;
     gap: 8px;
 
-    color: #1b5fe3;
+    color: #14532d;
     font-weight: 700;
     font-size: 14px;
 
     cursor: pointer;
     margin-bottom: 20px;
-    box-shadow: 0 8px 18px rgba(40, 116, 240, 0.08);
-    transition: all 0.2s ease;
+    transition: background-color 180ms ease-out, border-color 180ms ease-out, color 180ms ease-out;
 }
 
 .track-back-btn:hover {
-    background: #eaf2ff;
-    transform: translateY(-1px);
+    background: #f4f5f8;
 }
 
 /* HEADER */
@@ -78,7 +76,7 @@
 
 .search-title>svg {
     font-size: 25px;
-    color: #2874f0;
+    color: #14532d;
 }
 
 .search-title h2 {
@@ -114,7 +112,7 @@
 }
 
 .order-search input:focus {
-    border-color: #2874f0;
+    border-color: #14532d;
 }
 
 .order-search button {
@@ -126,7 +124,7 @@
 
     padding: 0 22px;
 
-    background: #2874f0;
+    background: #14532d;
 
     color: white;
 
@@ -141,7 +139,7 @@
 }
 
 .order-search button:hover {
-    background: #1d5fc7;
+    background: #0d4023;
 }
 
 /* NOT FOUND */
@@ -335,11 +333,8 @@
     height: 8px;
     margin-top: -2px;
     border-radius: 999px;
-    background: linear-gradient(90deg, #079447, #16b364, #079447);
-    background-size: 200% 100%;
-    box-shadow: 0 0 8px rgba(9, 148, 71, .35);
-    animation: tracking-progress-glow 2.4s ease-in-out infinite;
-    transition: width .5s ease;
+    background: #14532d;
+    transition: width .2s ease-out;
 }
 
 .tracking-step {
@@ -381,11 +376,6 @@
     background: #079447;
     border-color: #079447;
     color: white;
-}
-
-@keyframes tracking-progress-glow {
-    0%, 100% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
 }
 
 .tracking-step strong {

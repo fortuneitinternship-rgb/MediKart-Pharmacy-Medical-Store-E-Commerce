@@ -5,7 +5,7 @@ MediKart is a React storefront backed by a FastAPI service and a SQL database. T
 ## Features and current boundaries
 
 - Browse products and categories before signing in. The Shop loads active products from `GET /api/products`; use its filters, search, and **Show All Products** control to view the full catalog and available product images.
-- **Add to Cart** saves the product and quantity to the signed-in user's backend cart. Open the cart from the navigation bar to review products, change quantities, remove items, and proceed to checkout.
+- **Add to Cart** resolves the selected product against the live backend catalog by name and category, then saves it with the database product ID. Saved guest-cart products are mapped the same way when the shopper signs in. Open the cart from the navigation bar to review products, change quantities, remove items, and proceed to checkout.
 - **Buy Now** on a product detail page opens checkout for that product and the selected quantity. It does not add to or increment the saved cart. The checkout service calculates prices from the database, creates the order, and returns the Order ID.
 - Checkout saves the delivery address through the API. Shoppers can enter an address manually or grant browser location access to preview coordinates on OpenStreetMap; geolocation does not replace the required street address.
 - Authentication, products, cart, wishlist, addresses, checkout, orders, and other listed backend resources use the configured API/database.
@@ -86,7 +86,7 @@ The default API base URL is local development only. Production deployment requir
 | Register, login, current user | `/api/auth/register`, `/api/auth/login`, `/api/auth/me` | `src/api/loginApi.js` |
 | User profile | `/api/users/me` | `src/api/loginApi.js` |
 | Product catalog, product details, comparison, and Buy Now | `/api/products`, `/api/products/{id}` | `src/api/productApi.js`; product details and comparison checkout use real catalog IDs |
-| Cart | `/api/cart` | `src/api/cartApi.js`; authenticated user's cart is stored in the database |
+| Cart | `/api/cart` | `src/api/cartApi.js`; storefront and saved guest-cart products are resolved to backend product IDs before import/add |
 | Wishlist | `/api/wishlist` | `src/api/wishlistApi.js` |
 | Saved addresses | `/api/addresses` | `src/api/addressApi.js` |
 | Checkout cart, address, order | `/api/checkout/cart`, `/api/checkout/address`, `/api/checkout/orders` | `src/api/checkoutApi.js`, `src/pages/Checkout/Checkout.js` |
@@ -130,7 +130,7 @@ npm run build
 Run backend tests from `medikart\backend`:
 
 ```powershell
-.\environment\Scripts\python.exe -m pytest -q
+.\environment\Scripts\python.exe -m pytest -v
 ```
 
 The repository currently has a limited backend test suite; passing it does not certify every item in BE-001–BE-054.

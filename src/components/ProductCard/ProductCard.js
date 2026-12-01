@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
-import { FaHeart } from "react-icons/fa";
+import { FiHeart, FiStar } from "react-icons/fi";
 import styles from "./ProductCard.module.css";
 import { addProductToCart } from "../../api/cartApi";
 import {
@@ -84,7 +84,7 @@ const ProductCard = ({
           aria-pressed={isWishlisted}
           aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
         >
-          <FaHeart />
+          <FiHeart size={18} strokeWidth={1.75} />
         </button>
       )}
 
@@ -130,7 +130,8 @@ const ProductCard = ({
         </p>
 
         <p className={styles.rating}>
-          ⭐ {product.rating}
+          <FiStar size={16} strokeWidth={1.75} aria-hidden="true" />
+          <span>{product.rating}</span>
           {product.reviews > 0 && ` (${product.reviews} reviews)`}
         </p>
 

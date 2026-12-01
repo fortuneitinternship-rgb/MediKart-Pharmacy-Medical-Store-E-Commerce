@@ -66,9 +66,11 @@ describe("ProductCard Component", () => {
   test("renders product rating", () => {
     renderProductCard();
 
-    expect(
-      screen.getByText("⭐ 4.8")
-    ).toBeInTheDocument();
+    expect(screen.getByText("4.8")).toBeInTheDocument();
+    expect(screen.getByText("4.8").previousSibling).toHaveAttribute(
+      "aria-hidden",
+      "true"
+    );
   });
 
   test("shows the discounted price and original price", () => {

@@ -247,7 +247,7 @@ export default function AdminPanel() {
 }
 
 function PieBreakdown({ title, segments }) {
-  const colors = ["#1769d2", "#18a66a", "#7357d5", "#e7a52b", "#dd5353", "#12a6a6", "#8a6b45"];
+  const colors = ["#14532d", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0"];
   const positiveSegments = segments.filter((segment) => Number(segment.value) > 0);
   const total = positiveSegments.reduce(
     (sum, segment) => sum + Number(segment.value),

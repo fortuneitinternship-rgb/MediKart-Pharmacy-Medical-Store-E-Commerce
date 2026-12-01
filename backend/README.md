@@ -45,7 +45,7 @@ npm start
 
 The storefront, product listings, and product details are available before login. Sign in is required for account pages and checkout; guests can browse products and are prompted to sign in to access a saved cart or place an order. Checkout loads the cart from the API, saves the delivery address, creates the order through the API, and displays the returned order ID. The address step supports manual entry or browser geolocation with an OpenStreetMap preview; location access is requested only when the shopper chooses “Choose on Map.”
 
-Product creation and updates reject duplicate names (case-insensitive, whitespace-normalized) and duplicate image URLs. Product image uploads also reject identical image-file contents. The static storefront and catalog export skip repeated product names or image paths.
+Product creation and updates reject duplicate names (case-insensitive, whitespace-normalized) and duplicate image URLs. Product image uploads also reject identical image-file contents. The catalog export skips repeated product names, but retains distinct products that share an image. Category-local storefront IDs may differ from database IDs; authenticated cart adds and guest-cart imports resolve products against the live API catalog by name and category.
 
 ## API connection map
 
@@ -162,7 +162,7 @@ py -3.12 -m venv environment
 .\environment\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-python -m pytest -q
+python -m pytest -v
 ```
 
 `py -3.12` requires the Python 3.12 Windows runtime to be installed and registered with the Python Launcher. The bcrypt/passlib compatibility warning is addressed by pinning `bcrypt==4.0.1`.
@@ -213,7 +213,7 @@ are included, so a live deployment still requires those resources.
 
 ```powershell
 cd .\medikart\backend
-.\venv\Scripts\python.exe -m pytest -q
+.\venv\Scripts\python.exe -m pytest -v
 ```
 
 The backend tests also run on pushes and pull requests with the GitHub Actions

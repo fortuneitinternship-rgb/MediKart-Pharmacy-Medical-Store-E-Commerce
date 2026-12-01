@@ -1624,6 +1624,40 @@ def test_catalog_seed_is_repeatable_and_shop_api_returns_product_details(
     assert product["reviews"] == 12
 
 
+def test_catalog_seed_keeps_distinct_products_that_share_an_image(users):
+    shared_image = "/catalog/medicines/shared-product.png"
+    catalog = [
+        {
+            "name": "First Shared Image Product",
+            "category": "Catalog Test",
+            "price": 120,
+            "image": shared_image,
+        },
+        {
+            "name": "Second Shared Image Product",
+            "category": "Catalog Test",
+            "price": 140,
+            "image": shared_image,
+        },
+    ]
+
+    with SessionLocal() as db:
+        result = seed_catalog(db, catalog)
+
+    assert result == {"inserted": 2, "updated": 0}
+    with SessionLocal() as db:
+        products = (
+            db.query(Product)
+            .filter(Product.name.in_([item["name"] for item in catalog]))
+            .all()
+        )
+
+    assert {product.name for product in products} == {
+        "First Shared Image Product",
+        "Second Shared Image Product",
+    }
+
+
 def test_new_arrivals_returns_most_recent_active_products(client, users):
     with SessionLocal() as db:
         category = Category(name="New Arrivals Test")

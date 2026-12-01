@@ -6,9 +6,9 @@ Run from the backend folder (after `npm run export:catalog` in the project root)
     python -m app.scripts.seed_product_catalog            # safe to re-run
     python -m app.scripts.seed_product_catalog --prune    # also delete products NOT in the catalog
 
-Each catalog item carries the frontend product `id`, and that id is used as the
-database primary key. This makes the IDs the React app sends to the cart, wishlist,
-checkout and product pages identical to the rows stored in MySQL.
+The generated frontend catalog omits category-local product IDs because IDs can
+repeat between categories. Generated items are reconciled by normalized name;
+the database product ID returned by the API is authoritative for cart operations.
 
 Rules:
   * Missing id          -> product is inserted with that exact id.
@@ -146,14 +146,8 @@ def _seed_legacy_item(db: Session, item: dict[str, Any], existing_products: list
 
     if product is None:
         catalog_name = normalize_product_name(item["name"])
-        catalog_image = (item.get("image") or "").strip().casefold()
         if any(
             normalize_product_name(candidate.name) == catalog_name
-            or (
-                catalog_image
-                and candidate.image
-                and candidate.image.strip().casefold() == catalog_image
-            )
             for candidate in existing_products
         ):
             return ""
@@ -299,8 +293,8 @@ def seed_catalog(
 ) -> dict[str, int]:
     """Sync catalog items into the products table.
 
-    Items with an "id" use the id-based sync (the id becomes the primary key).
-    Items without an "id" use the original name-based sync.
+    Explicit IDs use id-based sync. Generated catalog records omit IDs and are
+    reconciled by normalized product name.
     Returns {"inserted": n, "updated": n}; extra details are logged.
     """
     inserted = 0

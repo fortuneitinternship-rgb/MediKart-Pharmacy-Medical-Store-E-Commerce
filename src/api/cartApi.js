@@ -1,5 +1,5 @@
 
-import {
+import api, {
   clearAuthSession,
   getStoredAccessToken,
 } from "../services/api";
@@ -34,6 +34,61 @@ function createMigrationId() {
   return `migration-${Date.now()}-${Math.random()
     .toString(36)
     .slice(2)}`;
+}
+
+function normalizeProductName(value) {
+  return String(value || "")
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/\p{M}/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+async function getServerProducts() {
+  const response = await api.get("/api/products", {
+    params: {
+      limit: 1000,
+    },
+  });
+  const result = response.data;
+  return Array.isArray(result)
+    ? result
+    : result?.products || result?.items || result?.data || [];
+}
+
+function findServerProduct(product, serverProducts) {
+  const matchingProducts = serverProducts.filter(
+    (candidate) =>
+      normalizeProductName(candidate.name) ===
+      normalizeProductName(product.name)
+  );
+
+  if (!matchingProducts.length) {
+    throw new Error(
+      `${product.name || "This product"} is not available in the store. Please refresh the product list.`
+    );
+  }
+
+  const requestedCategory = normalizeProductName(product.category);
+  const categoryMatches = requestedCategory
+    ? matchingProducts.filter(
+        (candidate) =>
+          normalizeProductName(candidate.category) === requestedCategory
+      )
+    : [];
+  const candidates = categoryMatches.length
+    ? categoryMatches
+    : matchingProducts;
+
+  if (candidates.length !== 1) {
+    throw new Error(
+      `We could not identify the correct ${product.name} product. Please open its details and try again.`
+    );
+  }
+
+  return candidates[0];
 }
 
 // ======================================================
@@ -380,23 +435,56 @@ export async function getCart() {
 // SYNC LOCAL CART WITH BACKEND
 // ======================================================
 
-export async function syncLocalCart() {
+export async function syncLocalCart(knownProducts) {
   if (!getAccessToken()) {
     return null;
   }
 
-  const pending = getPendingImport(getLocalCart());
+  const localItems = getLocalCart();
+  const pending = getPendingImport(localItems);
 
   if (!pending) {
     return null;
   }
+
+  const serverProducts = knownProducts || await getServerProducts();
+  const mappedItems = pending.items.map((item) => {
+    const localProduct = localItems.find(
+      (candidate) =>
+        Number(candidate.product_id) === Number(item.product_id)
+    );
+
+    if (!localProduct) {
+      throw new Error(
+        "A saved cart item could not be matched to its product. Remove it from the guest cart and try again."
+      );
+    }
+
+    const serverProduct = findServerProduct(
+      localProduct,
+      serverProducts
+    );
+    if (serverProduct.is_active === false) {
+      throw new Error(
+        `${serverProduct.name} is currently unavailable and could not be moved to your account cart.`
+      );
+    }
+
+    return {
+      product_id: Number(serverProduct.id),
+      quantity: Number(item.quantity),
+    };
+  });
 
   const response = await fetch(
     `${CART_URL}/import`,
     {
       method: "POST",
       headers: getHeaders(),
-      body: JSON.stringify(pending),
+      body: JSON.stringify({
+        ...pending,
+        items: mappedItems,
+      }),
     }
   );
 
@@ -506,10 +594,15 @@ export async function addProductToCart(
   }
 
   // Logged-in user: synchronize with backend
-  await syncLocalCart();
+  const serverProducts = await getServerProducts();
+  const serverProduct = findServerProduct(product, serverProducts);
+  if (serverProduct.is_active === false) {
+    throw new Error("This product is currently unavailable.");
+  }
+  await syncLocalCart(serverProducts);
 
   return addCartItem(
-    product.id,
+    serverProduct.id,
     normalizedQuantity
   );
 }

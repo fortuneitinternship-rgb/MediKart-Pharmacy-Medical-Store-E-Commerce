@@ -97,7 +97,6 @@ function normalize(value) {
 
 const products = catalogFiles.flatMap(readCatalogFile);
 const productKeys = new Set();
-const imageKeys = new Set();
 const skippedDuplicates = [];
 const output = products.map((product) => {
   if (!product.name || !product.category || typeof product.price !== "number") {
@@ -105,15 +104,11 @@ const output = products.map((product) => {
   }
 
   const nameKey = normalize(product.name);
-  const imageKey = normalize(product.image);
-  if (productKeys.has(nameKey) || (imageKey && imageKeys.has(imageKey))) {
+  if (productKeys.has(nameKey)) {
     skippedDuplicates.push(product.name);
     return null;
   }
   productKeys.add(nameKey);
-  if (imageKey) {
-    imageKeys.add(imageKey);
-  }
 
   const originalPrice = product.originalPrice ?? product.price;
   const stock =
@@ -146,7 +141,7 @@ fs.writeFileSync(outputFile, `${JSON.stringify(output, null, 2)}\n`);
 console.log(`Exported ${output.length} products to ${path.relative(projectRoot, outputFile)}.`);
 if (skippedDuplicates.length > 0) {
   console.warn(
-    `Skipped ${skippedDuplicates.length} products with duplicate names or images: ` +
+    `Skipped ${skippedDuplicates.length} products with duplicate names: ` +
       skippedDuplicates.join(", ")
   );
 }

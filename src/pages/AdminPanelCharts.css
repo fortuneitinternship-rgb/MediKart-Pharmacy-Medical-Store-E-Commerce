@@ -4,27 +4,25 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+  transition: border-color .18s ease, background-color .18s ease, color .18s ease;
 }
 
 .admin-metric:hover,
 .admin-metric.selected {
-  border-color: #079447;
-  background: #f5fff9;
-  box-shadow: 0 0 0 3px rgba(9, 148, 71, .12), 0 7px 20px rgba(9, 148, 71, .12);
-  transform: translateY(-1px);
+  border-color: #14532d;
+  background: #f4f5f8;
 }
 
 .admin-metric.selected {
   border-bottom-width: 5px;
-  animation: admin-card-highlight 1.8s ease-in-out infinite;
+  color: #14532d;
 }
 
 .admin-shell button:active,
 .admin-shell .admin-primary-btn:focus,
 .admin-shell .admin-secondary-btn:focus {
-  border-color: #079447;
-  background-color: #079447;
+  border-color: #14532d;
+  background-color: #14532d;
   color: #fff;
 }
 
@@ -32,39 +30,17 @@
 .admin-metric:focus-visible,
 .admin-nav-link:focus-visible,
 .admin-refresh:focus-visible {
-  outline: 3px solid rgba(9, 148, 71, .42);
+  outline: 2px solid #14532d;
   outline-offset: 2px;
 }
 
 .admin-nav-link.active {
-  background: #078342;
-  box-shadow: inset 4px 0 #53e28e, 0 0 12px rgba(45, 205, 112, .16);
+  background: #14532d;
+  box-shadow: inset 4px 0 #fff;
 }
 
 .admin-toast {
-  position: relative;
-  overflow: hidden;
-}
-
-.admin-toast::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 4px;
-  background: #079447;
-  content: "";
-  transform-origin: left;
-  animation: admin-toast-progress 5s linear forwards;
-}
-
-@keyframes admin-card-highlight {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(9, 148, 71, .1), 0 7px 20px rgba(9, 148, 71, .1); }
-  50% { box-shadow: 0 0 0 5px rgba(9, 148, 71, .18), 0 9px 24px rgba(9, 148, 71, .17); }
-}
-
-@keyframes admin-toast-progress {
-  to { transform: scaleX(0); }
+  border-left: 4px solid #14532d;
 }
 
 .admin-row-actions button {
@@ -211,8 +187,8 @@
 }
 
 .admin-access-btn.is-activate {
-  border-color: #079447;
-  color: #087a3e;
+  border-color: #14532d;
+  color: #14532d;
 }
 
 .admin-access-btn.is-suspend {
@@ -234,9 +210,8 @@
 .admin-settings-grid article {
   display: grid;
   gap: 8px;
-  padding: 16px;
-  border: 1px solid #e2e7ef;
-  border-radius: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e2e7ef;
 }
 
 .admin-settings-grid article > span,
@@ -246,7 +221,7 @@
 }
 
 .admin-health-online {
-  color: #087a3e;
+  color: #14532d;
 }
 
 .admin-health-offline {
@@ -271,9 +246,9 @@
 .delivery-table .save-assignment {
   min-height: 34px;
   padding: 6px 10px;
-  border: 1px solid #1769d2;
+  border: 1px solid #14532d;
   border-radius: 6px;
-  background: #1769d2;
+  background: #14532d;
   color: #fff;
   font: inherit;
   font-size: 12px;
@@ -282,7 +257,7 @@
 }
 
 .delivery-table .save-assignment:hover {
-  background: #0f55b4;
+  background: #0d4023;
 }
 
 @media (max-width: 760px) {
@@ -301,9 +276,90 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .admin-metric.selected,
-  .admin-toast::after {
-    animation: none;
-  }
+.admin-shell {
+  background: #f4f5f8;
+  color: #1f2937;
+}
+
+.admin-sidebar {
+  background: var(--admin-sidebar);
+  color: #eaf1fc;
+}
+
+.admin-nav-link.active {
+  background: #1769d2;
+  color: #fff;
+  box-shadow: none;
+}
+
+.admin-content {
+  background: #f4f5f8;
+}
+
+.admin-section-surface {
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.admin-shell button,
+.admin-shell a {
+  transition:
+    background-color 180ms ease-out,
+    border-color 180ms ease-out,
+    color 180ms ease-out;
+}
+
+.admin-shell * {
+  animation: none !important;
+  transition-duration: 180ms !important;
+}
+
+.admin-shell svg {
+  stroke-width: 1.75px;
+}
+
+.admin-shell :not(.admin-pie-chart) {
+  background-image: none !important;
+}
+
+.admin-shell .admin-primary-btn,
+.delivery-table .save-assignment {
+  border-color: #14532d;
+  background: #14532d;
+  color: #fff;
+}
+
+.admin-shell .admin-primary-btn:hover,
+.delivery-table .save-assignment:hover {
+  border-color: #0d4023;
+  background: #0d4023;
+}
+
+.admin-shell .admin-secondary-btn {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #334155;
+}
+
+.admin-table th {
+  background: #f4f5f8;
+  color: #475569;
+}
+
+.admin-pie-chart span,
+.admin-pie-legend strong {
+  color: #1f2937;
+}
+
+.admin-category-form input,
+.delivery-table input {
+  border-radius: 8px;
+}
+
+.admin-category-form input:focus,
+.delivery-table input:focus {
+  border-color: #14532d;
+  outline: 2px solid #14532d;
+  outline-offset: 1px;
 }
