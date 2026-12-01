@@ -66,16 +66,19 @@ const TrackOrder = () => {
             return date;
         }
 
-        const parsed = new Date(date);
+        const text = String(date);
+        const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text);
+        const parsed = new Date(hasTimezone ? text : `${text}Z`);
         if (Number.isNaN(parsed.getTime())) {
             return String(date);
         }
 
-        return parsed.toLocaleDateString("en-IN", {
+        return new Intl.DateTimeFormat("en-IN", {
             day: "numeric",
             month: "short",
             year: "numeric",
-        });
+            timeZone: "Asia/Kolkata",
+        }).format(parsed);
     };
 
     // Load recent orders belonging to the signed-in user.
@@ -191,9 +194,9 @@ const TrackOrder = () => {
     // Current Tracking step
     const getCurrentStep = (status) => {
         const s = String(status || "").toLowerCase();
-        if (s.includes("cancel")) return -1;
-        if (s.includes("deliver")) return 4;
+        if (s.includes("cancel") || s.includes("fail") || s.includes("return")) return -1;
         if (s.includes("out")) return 3;
+        if (s.includes("deliver")) return 4;
         if (s.includes("ship") || s.includes("transit")) return 2;
         if (s.includes("pack")) return 1;
         return 0; // Confirmed / Placed
@@ -530,7 +533,7 @@ const TrackOrder = () => {
                             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                                 <FaCheckCircle style={{ color: "#28a745", fontSize: "24px" }} />
                                 <div>
-                                    <strong>{order.status === "Delivered" ? "Order Delivered" : "Shipment Active"}</strong>
+                                    <strong>{order.status === "Delivered" ? "Order Delivered" : ["Cancelled", "Failed", "Returned"].includes(order.status) ? `Order ${order.status}` : "Shipment Active"}</strong>
                                     <p style={{ margin: 0, color: "#666", fontSize: "13px" }}>
                                         Thank you for choosing MediKart Pharmacy.
                                     </p>

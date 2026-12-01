@@ -10,6 +10,8 @@ import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./mobile-responsive.css";
 import { isAuthenticated } from "./api/loginApi";
+import AdminLogin from "./pages/AdminLogin";
+import AdminPanel from "./pages/AdminPanel";
 
 // Layout
 import Navbar from "./components/Navbar/Navbar";
@@ -111,7 +113,8 @@ function Layout() {
       location.pathname === route ||
       location.pathname.startsWith(`${route}/`)
   );
-  const hideNavbar = isPublicRoute;
+  const isAdminRoute = location.pathname === "/admin" || location.pathname.startsWith("/admin/");
+  const hideNavbar = isPublicRoute || isAdminRoute;
 
   if (!isAuthenticated() && requiresAuthentication) {
     return (
@@ -130,6 +133,10 @@ function Layout() {
       {!hideNavbar && <Navbar />}
 
       <Routes>
+        {/* MediKart owner administration */}
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin" element={<AdminPanel />} />
+
         {/* Home */}
         <Route path="/" element={<Home />} />
 
@@ -265,7 +272,7 @@ function Layout() {
         <Route path="*" element={<Error404 />} />
       </Routes>
 
-      <Footer />
+      {!isAdminRoute && <Footer />}
 
       <ToastContainer
         position="top-right"

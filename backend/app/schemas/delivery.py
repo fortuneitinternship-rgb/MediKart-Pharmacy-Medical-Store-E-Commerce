@@ -1,0 +1,42 @@
+
+from pydantic import BaseModel, ConfigDict
+from typing import Optional
+from datetime import datetime
+
+
+class DeliveryCreate(BaseModel):
+    order_id: int
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    delivery_address: Optional[str] = None
+    delivery_person: Optional[str] = None
+    delivery_phone: Optional[str] = None
+    estimated_delivery: Optional[datetime] = None
+    notes: Optional[str] = None
+
+
+class DeliveryUpdate(BaseModel):
+    status: Optional[str] = None
+    delivery_person: Optional[str] = None
+    delivery_phone: Optional[str] = None
+    estimated_delivery: Optional[datetime] = None
+    notes: Optional[str] = None
+
+
+class DeliveryResponse(BaseModel):
+    id: int
+    order_id: int
+    order_number: Optional[str] = None
+    customer_name: Optional[str]
+    customer_phone: Optional[str]
+    tracking_id: Optional[str]
+    delivery_person: Optional[str]
+    delivery_phone: Optional[str]
+    delivery_address: Optional[str]
+    status: str
+    estimated_delivery: Optional[datetime]
+    delivered_at: Optional[datetime]
+    notes: Optional[str]
+    created_at: Optional[datetime]
+
+    model_config = ConfigDict(from_attributes=True)

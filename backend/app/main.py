@@ -7,13 +7,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-
+from app.models.delivery import Delivery
+from app.routes.delivery import router as delivery_router
 from app.core.config import settings
-from app.database.database import Base, engine
+from app.database.database import Base, SessionLocal, engine
 from app.database.migrations import (
     sync_missing_columns,
     upgrade_legacy_address_schema,
 )
+from app.services.delivery_service import backfill_missing_deliveries
 
 # Import all models so SQLAlchemy registers their tables.
 import app.database.base  # noqa: F401
@@ -83,6 +85,14 @@ async def lifespan(app: FastAPI):
         added_columns = sync_missing_columns(engine)
         if added_columns:
             logger.info("Added missing database columns: %s", added_columns)
+
+        with SessionLocal() as db:
+            added_deliveries = backfill_missing_deliveries(db)
+        if added_deliveries:
+            logger.info(
+                "Created delivery records for %s existing orders.",
+                added_deliveries,
+            )
 
         # Verify database connection.
         with engine.connect() as connection:
@@ -209,7 +219,7 @@ api.include_router(products.router)
 api.include_router(users.router)
 api.include_router(submissions.router)
 api.include_router(checkout.router)
-
+api.include_router(delivery_router)
 
 # --------------------------------------------------
 # STATIC FILES

@@ -12,6 +12,7 @@ from app.models.address import Address
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.product import Product
+from app.models.delivery import Delivery
 from app.models.user import User
 from app.schemas.order import (
     OrderCancelRequest,
@@ -236,6 +237,26 @@ def create_order(
                 )
             )
 
+        db.add(
+            Delivery(
+                order_id=new_order.id,
+                customer_name=new_order.customer_name,
+                customer_phone=new_order.phone,
+                delivery_address=", ".join(
+                    part
+                    for part in (
+                        new_order.address,
+                        new_order.city,
+                        new_order.state,
+                        new_order.pincode,
+                    )
+                    if part
+                ),
+                tracking_id=f"MKD-{uuid.uuid4().hex[:10].upper()}",
+                status="Pending",
+            )
+        )
+
         db.commit()
         db.refresh(new_order)
 
@@ -357,6 +378,11 @@ def cancel_order(
     order.status = "Cancelled"
     order.cancellation_reason = data.reason.strip()
     order.cancelled_at = datetime.now(timezone.utc)
+    delivery = db.query(Delivery).filter(
+        Delivery.order_id == order.id
+    ).first()
+    if delivery:
+        delivery.status = "Cancelled"
 
     # Restore reserved product stock if applicable.
     if order.stock_reserved:
@@ -415,10 +441,23 @@ def track_order(
             detail="Order not found.",
         )
 
+    delivery = db.query(Delivery).filter(
+        Delivery.order_id == order.id
+    ).first()
+
     return {
         "order_id": order.order_id,
-        "status": order.status,
+        "status": (
+            order.status
+            if order.status == "Cancelled" or delivery is None
+            else delivery.status
+        ),
         "created_at": order.created_at,
         "delivery_type": order.delivery_type,
-        "delivery_time": order.delivery_time,
+        "delivery_time": (
+            delivery.estimated_delivery.isoformat()
+            if delivery and delivery.estimated_delivery
+            else order.delivery_time
+        ),
+        "tracking_id": delivery.tracking_id if delivery else None,
     }

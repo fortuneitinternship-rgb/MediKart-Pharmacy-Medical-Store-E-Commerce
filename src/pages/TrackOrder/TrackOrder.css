@@ -332,11 +332,14 @@
 }
 
 .tracking-line-active {
-    height: 100%;
-
-    background: #2874f0;
-
-    transition: 0.4s;
+    height: 8px;
+    margin-top: -2px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #079447, #16b364, #079447);
+    background-size: 200% 100%;
+    box-shadow: 0 0 8px rgba(9, 148, 71, .35);
+    animation: tracking-progress-glow 2.4s ease-in-out infinite;
+    transition: width .5s ease;
 }
 
 .tracking-step {
@@ -375,11 +378,14 @@
 }
 
 .tracking-step.completed .step-icon {
-    background: #2874f0;
-
-    border-color: #2874f0;
-
+    background: #079447;
+    border-color: #079447;
     color: white;
+}
+
+@keyframes tracking-progress-glow {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
 }
 
 .tracking-step strong {
@@ -625,5 +631,11 @@
 
     .item-total {
         font-size: 15px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tracking-line-active {
+        animation: none;
     }
 }

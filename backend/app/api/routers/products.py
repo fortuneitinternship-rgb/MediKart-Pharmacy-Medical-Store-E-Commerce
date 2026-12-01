@@ -389,6 +389,28 @@ def update_product(
     return product_response(product)
 
 # =================================================
+# ADMIN CATALOGUE (includes inactive products)
+# Keep this route before /{product_id} so "admin" is not parsed as an ID.
+# =================================================
+
+@router.get(
+    "/admin/all",
+    response_model=list[ProductResponse],
+)
+def get_all_products_for_admin(
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    products = (
+        db.query(Product)
+        .options(joinedload(Product.category))
+        .order_by(Product.name.asc(), Product.id.asc())
+        .all()
+    )
+    return [product_response(product) for product in products]
+
+
+# =================================================
 # DELETE PRODUCT
 # =================================================
 

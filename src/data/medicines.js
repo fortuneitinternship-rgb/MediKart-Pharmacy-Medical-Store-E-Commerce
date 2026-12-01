@@ -3,7 +3,7 @@
 import dolo650 from "../assets/medicines/Debo650.jpg";
 import crocin from "../assets/medicines/crocin.jpg";
 import paracetamol from "../assets/medicines/paracetamol.jpg";
-import azithral500 from "../assets/medicines/azithral-500.svg";
+import azithral500 from "../assets/medicines/Azithral 500.png";
 import amoxycillin from "../assets/medicines/amoxycillin.png";
 import pantocid from "../assets/medicines/pantocid.png";
 import omez from "../assets/medicines/omez.png";

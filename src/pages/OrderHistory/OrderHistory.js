@@ -292,17 +292,20 @@ const OrderHistory = () => {
             return "Date not available";
         }
 
-        const parsedDate = new Date(date);
+        const text = String(date);
+        const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text);
+        const parsedDate = new Date(hasTimezone ? text : `${text}Z`);
 
         if (Number.isNaN(parsedDate.getTime())) {
             return String(date);
         }
 
-        return parsedDate.toLocaleDateString("en-IN", {
+        return new Intl.DateTimeFormat("en-IN", {
             day: "numeric",
             month: "long",
             year: "numeric",
-        });
+            timeZone: "Asia/Kolkata",
+        }).format(parsedDate);
     };
 
     /* ========================================================

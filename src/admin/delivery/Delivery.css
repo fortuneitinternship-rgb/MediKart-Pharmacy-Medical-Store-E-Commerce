@@ -1,0 +1,168 @@
+.delivery-page {
+    padding: 25px;
+    background: #f5f7fb;
+    min-height: 100vh;
+    color: #263247;
+}
+
+.delivery-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.delivery-heading h1 {
+    font-size: 27px;
+    margin: 0 0 8px;
+}
+
+.delivery-heading p {
+    color: #718096;
+}
+
+.refresh-btn {
+    background: #087f5b;
+    color: white;
+    border: none;
+    padding: 11px 20px;
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+.delivery-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 25px;
+}
+
+.delivery-stat-card {
+    background: white;
+    border-radius: 10px;
+    padding: 20px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, .05);
+}
+
+.delivery-stat-card span {
+    color: #718096;
+    font-size: 14px;
+}
+
+.delivery-stat-card h2 {
+    font-size: 27px;
+    margin: 12px 0 0;
+    color: #087f5b;
+}
+
+.delivery-toolbar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.delivery-toolbar input,
+.delivery-toolbar select,
+.delivery-table select {
+    padding: 11px;
+    border: 1px solid #dce2ea;
+    border-radius: 6px;
+    background: white;
+}
+
+.delivery-toolbar input {
+    flex: 1;
+    min-width: 150px;
+}
+
+.delivery-table-wrapper {
+    overflow-x: auto;
+    background: white;
+    border-radius: 10px;
+}
+
+.delivery-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 1050px;
+}
+
+.delivery-table th,
+.delivery-table td {
+    text-align: left;
+    padding: 15px;
+    border-bottom: 1px solid #edf0f4;
+    font-size: 13px;
+}
+
+.delivery-table th {
+    background: #f8fafc;
+    color: #536174;
+}
+
+.delivery-badge {
+    display: inline-block;
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    background: #e8edf4;
+    color: #344054;
+}
+
+.delivery-badge.delivered {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.delivery-badge.pending {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.delivery-badge.failed,
+.delivery-badge.returned {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.delete-delivery {
+    background: #dc3545;
+    color: white;
+    border: none;
+    padding: 8px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.delivery-step {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+    border-bottom: 1px solid #eee;
+}
+
+.delivery-error {
+    color: #dc3545;
+}
+
+@media (max-width: 768px) {
+    .delivery-stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .delivery-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .delivery-toolbar {
+        flex-direction: column;
+    }
+}
+
+@media (max-width: 420px) {
+    .delivery-stats {
+        grid-template-columns: 1fr;
+    }
+}
