@@ -6,9 +6,6 @@ import {
   FaLock,
   FaEye,
   FaEyeSlash,
-  FaGoogle,
-  FaFacebookF,
-  FaApple,
   FaTimes,
 } from "react-icons/fa";
 
@@ -295,37 +292,6 @@ const Login = ({
             ================================================= */}
             <div className="or-divider">
               <span>OR</span>
-            </div>
-
-            {/* =================================================
-                SOCIAL LOGIN
-            ================================================= */}
-            <div className="social-login">
-
-              <button
-                type="button"
-                aria-label="Google login"
-                title="Google"
-              >
-                <FaGoogle />
-              </button>
-
-              <button
-                type="button"
-                aria-label="Facebook login"
-                title="Facebook"
-              >
-                <FaFacebookF />
-              </button>
-
-              <button
-                type="button"
-                aria-label="Apple login"
-                title="Apple"
-              >
-                <FaApple />
-              </button>
-
             </div>
 
             {/* =================================================

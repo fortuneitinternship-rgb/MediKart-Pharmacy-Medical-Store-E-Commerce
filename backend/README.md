@@ -30,6 +30,12 @@ Copy `.env.example` to `.env` before starting the API. The example is configured
 
 Open interactive API docs at http://127.0.0.1:8000/docs. CORS reads comma-separated `FRONTEND_ORIGINS` and allows all methods/headers, including browser `OPTIONS` preflights. The defaults include Create React App ports 3000 and 3001, plus Vite port 5173, on both `localhost` and `127.0.0.1`.
 
+## Ratings, notifications, sales, and prescriptions
+
+Product ratings are attached to product IDs and are visible on product details and in the admin review list. Administrators can send a notification to one active customer or broadcast to all active customers; customers see and manage these messages on their Notifications page. Product sales pace is calculated from units sold during the last 30 days, excluding cancelled orders, and classified relative to the catalogue (fast: top quarter, normal: middle half, slow: bottom quarter; no sales is slow).
+
+Prescription OCR runs locally on the API server; prescription files and extracted text are not sent to an external OCR service. The Docker image installs Tesseract automatically. For a non-Docker setup, install the Tesseract executable in addition to `requirements.txt`. OCR text is only a reading aid: an authorized pharmacist must inspect the original prescription, verify each selected catalog product, and explicitly confirm before recommendations are sent to the customer's Notifications page. Recommendations do not create an order or dispense medicine.
+
 ## Frontend
 
 From a second PowerShell terminal:
@@ -76,12 +82,15 @@ Frontend paths below are relative to `medikart\src`.
 | `POST /api/uploads/products/{product_id}` | Admin-only JPEG/PNG/WebP upload; files are served under `/uploads` |
 | `GET/POST /api/returns`, admin `GET/PATCH /api/returns/admin[/{id}]` | Signed-in shoppers can request returns for delivered orders; administrators manage the request/refund status |
 | `GET /api/admin/orders`, `PATCH /api/admin/orders/{order_id}/status` | Admin order listing, filtering, and guarded status transitions |
+| `GET /api/admin/product-sales?window_days=30` | Admin product units sold and relative fast/normal/slow classification |
+| `POST /api/admin/notifications` | Admin sends a persistent notification to one customer or all active customers |
 | `GET /api/admin/reports/sales`, `GET /api/admin/dashboard` | Admin sales summaries and dashboard metrics |
 | `POST /api/contact/messages`, admin `GET /api/admin/contact/messages` | `pages/Contact/Contact.js` |
-| `GET/POST /api/reviews` | `pages/Reviews/Reviews.js` |
+| `GET/POST /api/reviews[?product_id=...]` | `pages/Reviews/Reviews.js` and product-detail ratings |
 | `POST /api/feedback` | `components/Feedback/Feedback.js` |
 | `GET/POST/DELETE /api/health-records` | `pages/HealthRecords/HealthRecords.js` |
-| `GET/POST /api/prescriptions` | `pages/UploadPrescription/UploadPrescription.js`; file bytes and metadata are stored in the configured database |
+| `GET/POST /api/prescriptions`, `GET/PATCH/DELETE /api/notifications` | Customer prescription uploads and persistent notifications |
+| `GET /api/admin/prescriptions`, admin file access and `POST .../{id}/recommendations` | Admin pharmacist review of local OCR output and product recommendations |
 
 The shared `services/api.js` client uses `REACT_APP_API_URL` (default `http://127.0.0.1:8000`) and attaches the signed-in user's bearer token. Cart and wishlist imports use persistent migration IDs so retries do not duplicate items. Product image uploads are stored under `UPLOAD_DIR` (default `backend\uploads`) and served from `/uploads`. Checkout validates coupons on the server and records their usage with the order.
 
@@ -110,7 +119,24 @@ UPDATE users SET is_admin = 1 WHERE email = 'your@email.com';
 
 ## OTP email configuration and diagnostics
 
-Set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_EMAIL` to the Gmail sender, and `SMTP_PASSWORD` to a Gmail **App Password** (not the normal account password). App Passwords require 2-Step Verification. Port 587 uses SMTP plus STARTTLS; port 465 selects SMTP_SSL. OTP values are stored as an HMAC hash, expire after `OTP_EXPIRE_MINUTES` (default 5), allow `OTP_MAX_ATTEMPTS` failures (default 3), and can be re-requested after `OTP_RESEND_COOLDOWN_SECONDS` (default 60). Email delivery is synchronous so SMTP errors return HTTP 503 rather than a success response.
+Forgot-password first creates a pending approval in the Admin Panel under **Password reset requests**. An administrator may approve or reject it. Approval sends a one-time code directly to the customer's email; the customer verifies the code and chooses a new password. Admins never see the OTP or the new password. SMTP sender credentials are required when the admin approves a request; the error `Email delivery is not configured` means these credentials are missing.
+
+1. Open your Google Account security settings: https://myaccount.google.com/security
+2. Enable 2-Step Verification, then create an App Password: https://myaccount.google.com/apppasswords
+3. Copy `backend\.env.example` to `backend\.env` if needed, and set these values in `backend\.env`:
+
+   ```dotenv
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=587
+   SMTP_EMAIL=your-sender@gmail.com
+   SMTP_PASSWORD=your-16-character-google-app-password
+   ```
+
+   Use the generated App Password, not your usual Google password. Keep the `.env` file private and never commit or share its contents.
+4. Restart the backend API. From the `backend` directory, test delivery with `python test_email.py your-recipient@example.com`.
+5. Request a new reset code from MediKart. Codes issued before email delivery was configured will not have reached your inbox.
+
+Port 587 uses SMTP plus STARTTLS; port 465 selects SMTP_SSL. OTP values are stored as an HMAC hash, expire after `OTP_EXPIRE_MINUTES` (default 5), allow `OTP_MAX_ATTEMPTS` failures (default 3), and can be re-requested after `OTP_RESEND_COOLDOWN_SECONDS` (default 60). Email delivery is synchronous, so SMTP errors return HTTP 503 rather than a success response.
 
 Test SMTP independently from the backend directory:
 

@@ -5,8 +5,8 @@ export const submitContactMessage = async (message) => {
     return response.data;
 };
 
-export const getReviews = async () => {
-    const response = await api.get("/api/reviews");
+export const getReviews = async (filters = {}) => {
+    const response = await api.get("/api/reviews", { params: filters });
     return response.data;
 };
 
@@ -32,6 +32,20 @@ export const uploadPrescription = async (file) => {
 export const getPrescriptions = async () => {
     const response = await api.get("/api/prescriptions");
     return response.data;
+};
+
+export const getNotifications = async () => {
+    const response = await api.get("/api/notifications");
+    return response.data;
+};
+
+export const markNotificationRead = async (id) => {
+    const response = await api.patch(`/api/notifications/${id}/read`);
+    return response.data;
+};
+
+export const deleteNotification = async (id) => {
+    await api.delete(`/api/notifications/${id}`);
 };
 
 export const getHealthRecords = async () => {

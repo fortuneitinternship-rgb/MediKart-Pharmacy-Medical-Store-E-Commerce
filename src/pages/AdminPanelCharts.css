@@ -118,7 +118,7 @@
   font-size: 12px;
 }
 
-.admin-pie-legend li > span:first-child {
+.admin-pie-legend li>span:first-child {
   width: 10px;
   height: 10px;
   border-radius: 3px;
@@ -214,7 +214,7 @@
   border-bottom: 1px solid #e2e7ef;
 }
 
-.admin-settings-grid article > span,
+.admin-settings-grid article>span,
 .admin-settings-grid article small {
   color: #66758b;
   font-size: 12px;
@@ -228,7 +228,7 @@
   color: #b42318;
 }
 
-.admin-settings-panel > .admin-secondary-btn {
+.admin-settings-panel>.admin-secondary-btn {
   margin-left: 20px;
 }
 
@@ -261,6 +261,7 @@
 }
 
 @media (max-width: 760px) {
+
   .admin-category-form,
   .admin-settings-grid {
     grid-template-columns: 1fr;

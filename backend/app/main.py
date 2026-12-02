@@ -33,6 +33,7 @@ from app.api.routers import (
     coupons,
     contact,
     newsletter,
+    notifications,
     orders,
     payments,
     products,
@@ -201,6 +202,7 @@ api.include_router(compare.router)
 api.include_router(coupons.router)
 api.include_router(contact.router)
 api.include_router(reviews.router)
+api.include_router(notifications.router)
 api.include_router(returns.router)
 api.include_router(reports.router)
 api.include_router(uploads.router)

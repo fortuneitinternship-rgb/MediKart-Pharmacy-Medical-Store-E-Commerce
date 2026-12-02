@@ -13,6 +13,7 @@ class ContactMessageCreate(BaseModel):
 class ProductReviewCreate(BaseModel):
     name: str = Field(default="", max_length=100)
     product: str = Field(min_length=1, max_length=255)
+    product_id: int | None = Field(default=None, ge=1)
     rating: int = Field(ge=1, le=5)
     review: str = Field(min_length=1, max_length=5000)
 
@@ -53,6 +54,7 @@ class PrescriptionResponse(BaseModel):
     id: int
     filename: str
     content_type: str
+    ocr_status: str
     created_at: datetime
 
     model_config = {"from_attributes": True}

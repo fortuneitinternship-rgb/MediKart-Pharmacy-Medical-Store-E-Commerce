@@ -39,6 +39,7 @@ from app.models.coupon import Coupon
 from app.models.opt import EmailOTP
 from app.models.order import Order
 from app.models.order_item import OrderItem
+from app.models.password_reset_request import PasswordResetRequest
 from app.models.payment import Payment
 from app.models.payment_webhook_event import PaymentWebhookEvent
 from app.models.product import Product
@@ -265,7 +266,9 @@ def test_register_persists_user_and_login_accepts_email_or_username(client, user
         current_user = client.get("/api/auth/me", headers=headers)
         assert current_user.status_code == 200
         assert current_user.json()["email"] == "new.user@example.com"
-        assert client.get("/api/cart", headers=headers).json() == {"items": []}
+        cart = client.get("/api/cart", headers=headers).json()
+        assert cart["items"] == []
+        assert cart["total_items"] == 0
 
     with SessionLocal() as db:
         stored_user = db.query(User).filter_by(email="new.user@example.com").one()
@@ -320,9 +323,9 @@ def test_cart_add_list_update_remove_and_clear_persist(client, users):
         json={"product_id": product_id, "quantity": 2},
     )
     assert added.status_code == 201
-    cart_item_id = added.json()["id"]
-    assert added.json()["product_id"] == product_id
-    assert added.json()["name"] == "Cart Test Product"
+    cart_item_id = added.json()["item"]["id"]
+    assert added.json()["item"]["product_id"] == product_id
+    assert added.json()["item"]["name"] == "Cart Test Product"
 
     listed = client.get("/api/cart", headers=headers)
     assert listed.status_code == 200
@@ -355,7 +358,9 @@ def test_cart_add_list_update_remove_and_clear_persist(client, users):
     )
     cleared = client.delete("/api/cart", headers=headers)
     assert cleared.status_code == 200
-    assert client.get("/api/cart", headers=headers).json() == {"items": []}
+    cart = client.get("/api/cart", headers=headers).json()
+    assert cart["items"] == []
+    assert cart["total_items"] == 0
 
 
 def test_cart_import_is_idempotent(client, users):
@@ -1510,14 +1515,50 @@ def test_forgot_password_otp_is_hashed_and_reset_consumes_it(
     monkeypatch.setattr(
         otp_service,
         "send_otp_email",
-        lambda recipient, otp: sent.update(recipient=recipient, otp=otp),
+        lambda recipient, otp, **kwargs: sent.update(
+            recipient=recipient,
+            purpose=kwargs.get("purpose", "verification"),
+            otp=otp,
+        ),
     )
 
     sent_response = client.post(
         "/api/auth/forgot-password",
         json={"email": "first@example.com"},
     )
-    assert sent_response.status_code == 200
+    assert sent_response.status_code == 202
+    assert sent == {}
+    duplicate_request = client.post(
+        "/api/auth/forgot-password",
+        json={"email": "first@example.com"},
+    )
+    assert duplicate_request.status_code == 202
+
+    with SessionLocal() as db:
+        reset_request = db.query(PasswordResetRequest).one()
+        request_id = reset_request.id
+        db.get(User, users["second_id"]).is_admin = True
+        db.commit()
+    assert client.get(
+        "/api/admin/password-reset-requests",
+        headers=auth(users["first_token"]),
+    ).status_code == 403
+    admin_headers = auth(
+        create_access_token({"sub": str(users["second_id"])})
+    )
+    pending = client.get(
+        "/api/admin/password-reset-requests",
+        headers=admin_headers,
+    )
+    assert pending.status_code == 200
+    assert pending.json()[0]["email"] == "first@example.com"
+    approved = client.post(
+        f"/api/admin/password-reset-requests/{request_id}/approve",
+        headers=admin_headers,
+    )
+    assert approved.status_code == 200
+    assert sent["recipient"] == "first@example.com"
+    assert sent["purpose"] == "password_reset"
     assert len(sent["otp"]) == 6
 
     with SessionLocal() as db:
@@ -1557,6 +1598,33 @@ def test_forgot_password_otp_is_hashed_and_reset_consumes_it(
     ).status_code == 400
 
 
+def test_forgot_password_explains_missing_smtp_configuration(
+    client, users, monkeypatch
+):
+    from app.services import otp as otp_service
+
+    monkeypatch.setattr(otp_service.settings, "SMTP_EMAIL", "")
+    monkeypatch.setattr(otp_service.settings, "SMTP_PASSWORD", "")
+
+    request_response = client.post(
+        "/api/auth/forgot-password",
+        json={"email": "first@example.com"},
+    )
+    assert request_response.status_code == 202
+    with SessionLocal() as db:
+        request_id = db.query(PasswordResetRequest).one().id
+        db.get(User, users["second_id"]).is_admin = True
+        db.commit()
+    admin_headers = auth(create_access_token({"sub": str(users["second_id"])}))
+    approval = client.post(
+        f"/api/admin/password-reset-requests/{request_id}/approve",
+        headers=admin_headers,
+    )
+    assert approval.status_code == 503
+    assert "backend/.env" in approval.json()["detail"]
+    assert "restart the API" in approval.json()["detail"]
+
+
 def test_email_delivery_failure_returns_service_unavailable(
     client, users, monkeypatch
 ):
@@ -1566,13 +1634,23 @@ def test_email_delivery_failure_returns_service_unavailable(
     monkeypatch.setattr(otp_service.settings, "SMTP_EMAIL", "sender@example.com")
     monkeypatch.setattr(otp_service.settings, "SMTP_PASSWORD", "test-app-password")
 
-    def fail_delivery(*_args):
+    def fail_delivery(*_args, **_kwargs):
         raise EmailDeliveryError("SMTP authentication failed")
 
     monkeypatch.setattr(otp_service, "send_otp_email", fail_delivery)
-    response = client.post(
+    request_response = client.post(
         "/api/auth/forgot-password",
         json={"email": "first@example.com"},
+    )
+    assert request_response.status_code == 202
+    with SessionLocal() as db:
+        request_id = db.query(PasswordResetRequest).one().id
+        db.get(User, users["second_id"]).is_admin = True
+        db.commit()
+    admin_headers = auth(create_access_token({"sub": str(users["second_id"])}))
+    response = client.post(
+        f"/api/admin/password-reset-requests/{request_id}/approve",
+        headers=admin_headers,
     )
     assert response.status_code == 503
     assert "could not be delivered" in response.json()["detail"]
@@ -1580,6 +1658,42 @@ def test_email_delivery_failure_returns_service_unavailable(
     with SessionLocal() as db:
         record = db.query(EmailOTP).filter_by(email="first@example.com").one()
         assert record.is_used
+
+
+def test_password_reset_email_includes_otp_and_customer_recipient(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from app.services import email as email_service
+
+    monkeypatch.setattr(email_service.settings, "SMTP_HOST", "smtp.example.com")
+    monkeypatch.setattr(email_service.settings, "SMTP_PORT", 587)
+    monkeypatch.setattr(email_service.settings, "SMTP_EMAIL", "sender@example.com")
+    monkeypatch.setattr(email_service.settings, "SMTP_PASSWORD", "test-password")
+
+    server = MagicMock()
+    smtp_connection = MagicMock()
+    smtp_connection.__enter__.return_value = server
+    monkeypatch.setattr(
+        email_service.smtplib,
+        "SMTP",
+        MagicMock(return_value=smtp_connection),
+    )
+
+    email_service.send_otp_email(
+        "customer@example.com",
+        "654321",
+        purpose="password_reset",
+    )
+
+    sent_message = server.send_message.call_args.args[0]
+    assert sent_message["To"] == "customer@example.com"
+    assert sent_message["Subject"] == "MediKart - Password reset code"
+    body = "\n".join(
+        part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8")
+        for part in sent_message.get_payload()
+    )
+    assert "654321" in body
+    assert "password reset code" in body.lower()
 
 
 def test_catalog_seed_is_repeatable_and_shop_api_returns_product_details(
@@ -2064,7 +2178,12 @@ def test_contact_and_review_submissions_persist(client, users):
     )
     assert review.status_code == 201
     assert review.json()["name"] == "First User"
+    assert review.json()["product_id"] is not None
     assert client.get("/api/reviews").json()[0]["id"] == review.json()["id"]
+    assert client.get(
+        "/api/reviews",
+        params={"product_id": review.json()["product_id"]},
+    ).json()[0]["id"] == review.json()["id"]
 
     with SessionLocal() as db:
         assert db.query(ContactMessage).one().email == "customer@example.com"
@@ -2073,6 +2192,154 @@ def test_contact_and_review_submissions_persist(client, users):
         product = db.query(Product).filter_by(name="Test Medicine").one()
         assert product.rating == 5
         assert product.reviews == 1
+
+
+def test_admin_customer_messages_and_product_sales_pace(client, users):
+    with SessionLocal() as db:
+        admin = db.get(User, users["second_id"])
+        admin.is_admin = True
+        category = Category(name="Sales Pace Test")
+        db.add(category)
+        db.flush()
+        products = [
+            Product(name=f"Sales Pace Product {index}", category=category, price=10, stock=10)
+            for index in range(4)
+        ]
+        db.add_all(products)
+        db.flush()
+        order = Order(
+            order_id="MK-SALES-PACE-001",
+            user_id=users["first_id"],
+            customer_name="First User",
+            phone="4155550100",
+            address="123 Test Street",
+            city="Oakland",
+            state="CA",
+            pincode="94601",
+            payment_method="COD",
+            delivery_type="normal",
+            delivery_distance="short",
+            total_amount=150,
+            status="Delivered",
+            created_at=datetime.utcnow(),
+        )
+        db.add(order)
+        db.flush()
+        db.add_all([
+            OrderItem(order_id=order.id, product_id=products[0].id, product_name=products[0].name, quantity=9, price=10, total=90),
+            OrderItem(order_id=order.id, product_id=products[1].id, product_name=products[1].name, quantity=5, price=10, total=50),
+            OrderItem(order_id=order.id, product_id=products[2].id, product_name=products[2].name, quantity=1, price=10, total=10),
+        ])
+        db.commit()
+
+    admin_headers = auth(create_access_token({"sub": str(users["second_id"])}))
+    sent = client.post(
+        "/api/admin/notifications",
+        headers=admin_headers,
+        json={
+            "title": "Store update",
+            "message": "Your requested product is available.",
+            "user_id": users["first_id"],
+        },
+    )
+    assert sent.status_code == 201
+    assert sent.json()["sent_count"] == 1
+
+    first_headers = auth(users["first_token"])
+    notifications = client.get("/api/notifications", headers=first_headers)
+    assert notifications.status_code == 200
+    notification = notifications.json()[0]
+    assert notification["title"] == "Store update"
+    assert notification["kind"] == "message"
+    assert notification["is_read"] is False
+    second_headers = auth(create_access_token({"sub": str(users["second_id"])}))
+    assert client.get("/api/notifications", headers=second_headers).json() == []
+    assert client.patch(
+        f"/api/notifications/{notification['id']}/read",
+        headers=second_headers,
+    ).status_code == 404
+    marked = client.patch(
+        f"/api/notifications/{notification['id']}/read",
+        headers=first_headers,
+    )
+    assert marked.status_code == 200
+    assert marked.json()["is_read"] is True
+    deleted = client.delete(
+        f"/api/notifications/{notification['id']}",
+        headers=first_headers,
+    )
+    assert deleted.status_code == 204
+
+    sales = client.get("/api/admin/product-sales", headers=admin_headers)
+    assert sales.status_code == 200
+    by_name = {item["name"]: item for item in sales.json()["products"]}
+    assert by_name["Sales Pace Product 0"]["sales_speed"] == "Fast sale"
+    assert by_name["Sales Pace Product 1"]["sales_speed"] == "Normal sale"
+    assert by_name["Sales Pace Product 2"]["sales_speed"] == "Slow sale"
+    assert by_name["Sales Pace Product 3"]["sales_speed"] == "Slow sale"
+
+
+def test_admin_can_review_prescription_and_send_recommendations(client, users):
+    with SessionLocal() as db:
+        db.get(User, users["second_id"]).is_admin = True
+        category = Category(name="Prescription Review Test")
+        db.add(category)
+        db.flush()
+        product = Product(
+            name="Prescription Test Product",
+            category=category,
+            price=25,
+            stock=10,
+        )
+        db.add(product)
+        db.commit()
+        product_id = product.id
+
+    customer_headers = auth(users["first_token"])
+    uploaded = client.post(
+        "/api/prescriptions",
+        headers=customer_headers,
+        files={"file": ("review.pdf", b"%PDF-1.7 invalid sample", "application/pdf")},
+    )
+    assert uploaded.status_code == 201
+    prescription_id = uploaded.json()["id"]
+    admin_headers = auth(create_access_token({"sub": str(users["second_id"])}))
+
+    admin_list = client.get("/api/admin/prescriptions", headers=admin_headers)
+    assert admin_list.status_code == 200
+    prescription = next(
+        item for item in admin_list.json() if item["id"] == prescription_id
+    )
+    assert prescription["customer_email"] == "first@example.com"
+    assert prescription["ocr_status"] in {"unavailable", "failed"}
+
+    original = client.get(
+        f"/api/admin/prescriptions/{prescription_id}/file",
+        headers=admin_headers,
+    )
+    assert original.status_code == 200
+    assert original.content == b"%PDF-1.7 invalid sample"
+
+    refused = client.post(
+        f"/api/admin/prescriptions/{prescription_id}/recommendations",
+        headers=admin_headers,
+        json={"product_ids": [product_id], "pharmacist_verified": False},
+    )
+    assert refused.status_code == 422
+
+    sent = client.post(
+        f"/api/admin/prescriptions/{prescription_id}/recommendations",
+        headers=admin_headers,
+        json={"product_ids": [product_id], "pharmacist_verified": True},
+    )
+    assert sent.status_code == 200
+    customer_notifications = client.get(
+        "/api/notifications",
+        headers=customer_headers,
+    )
+    assert customer_notifications.status_code == 200
+    assert customer_notifications.json()[0]["title"] == "Prescription reviewed"
+    assert "Prescription Test Product" in customer_notifications.json()[0]["message"]
 
 
 def test_health_records_and_prescriptions_are_user_owned(client, users):

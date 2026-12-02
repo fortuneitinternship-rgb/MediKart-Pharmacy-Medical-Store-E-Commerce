@@ -2,6 +2,7 @@ import hmac
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -26,6 +27,8 @@ def _hash_otp(email: str, otp: str) -> str:
 def send_email_otp(
     email: str,
     db: Session,
+    *,
+    purpose: Literal["verification", "password_reset"] = "verification",
 ) -> None:
     normalized_email = email.lower().strip()
     user = db.query(User).filter(User.email == normalized_email).first()
@@ -35,7 +38,11 @@ def send_email_otp(
     if not settings.SMTP_HOST or not settings.SMTP_EMAIL or not settings.SMTP_PASSWORD:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Email delivery is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_EMAIL, and SMTP_PASSWORD.",
+            detail=(
+                "Password reset email is not configured. Add SMTP_HOST, SMTP_PORT, "
+                "SMTP_EMAIL, and SMTP_PASSWORD to backend/.env, then restart the API. "
+                "For Gmail, use a Google App Password instead of your account password."
+            ),
         )
 
     now = _now()
@@ -67,7 +74,14 @@ def send_email_otp(
     db.commit()
 
     try:
-        send_otp_email(normalized_email, otp)
+        if purpose == "password_reset":
+            send_otp_email(
+                normalized_email,
+                otp,
+                purpose="password_reset",
+            )
+        else:
+            send_otp_email(normalized_email, otp)
     except EmailDeliveryError as error:
         record.is_used = True
         record.created_at = now - timedelta(

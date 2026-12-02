@@ -123,6 +123,30 @@ def ensure_product_is_unique(
             )
 
 
+def get_unique_products(products):
+    """Return one row per product name or image."""
+    seen_names = set()
+    seen_images = set()
+    unique = []
+
+    for product in products:
+        normalized_name = normalize_text(product.name)
+        normalized_image = (product.image or "").strip().casefold()
+
+        if normalized_name and normalized_name in seen_names:
+            continue
+        if normalized_image and normalized_image in seen_images:
+            continue
+
+        if normalized_name:
+            seen_names.add(normalized_name)
+        if normalized_image:
+            seen_images.add(normalized_image)
+        unique.append(product)
+
+    return unique
+
+
 # =================================================
 # CATEGORY HELPERS
 # =================================================
@@ -238,12 +262,11 @@ def get_products(
         Product.id.asc(),
     )
 
-    query = query.offset(offset)
-
+    products = get_unique_products(query.all())
     if limit is not None:
-        query = query.limit(limit)
-
-    products = query.all()
+        products = products[offset:offset + limit]
+    else:
+        products = products[offset:]
 
     return [
         product_response(product)
@@ -407,7 +430,10 @@ def get_all_products_for_admin(
         .order_by(Product.name.asc(), Product.id.asc())
         .all()
     )
-    return [product_response(product) for product in products]
+    return [
+        product_response(product)
+        for product in get_unique_products(products)
+    ]
 
 
 # =================================================
@@ -473,9 +499,9 @@ def get_featured_products(
             Product.is_active.is_(True),
             Product.is_featured.is_(True),
         )
-        .limit(limit)
         .all()
     )
+    products = get_unique_products(products)[:limit]
 
     return [
         product_response(product)
@@ -504,9 +530,9 @@ def get_trending_products(
             Product.is_trending.is_(True),
             Product.stock > 0,
         )
-        .limit(limit)
         .all()
     )
+    products = get_unique_products(products)[:limit]
 
     return [
         product_response(product)
@@ -539,9 +565,9 @@ def get_flash_sale_products(
             Product.flash_sale_start <= now,
             Product.flash_sale_end >= now,
         )
-        .limit(limit)
         .all()
     )
+    products = get_unique_products(products)[:limit]
 
     return [
         product_response(product)
@@ -570,9 +596,9 @@ def get_new_arrivals(
             Product.created_at.desc(),
             Product.id.desc(),
         )
-        .limit(limit)
         .all()
     )
+    products = get_unique_products(products)[:limit]
 
     return [
         product_response(product)

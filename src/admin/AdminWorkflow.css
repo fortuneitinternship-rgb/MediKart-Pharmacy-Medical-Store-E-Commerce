@@ -1,0 +1,89 @@
+.admin-prescription-card {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid #e4e9f0;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.admin-prescription-card > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.admin-prescription-card > header div {
+  display: grid;
+  gap: 5px;
+}
+
+.admin-prescription-card > header small {
+  color: #64748b;
+}
+
+.admin-prescription-card h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.admin-ocr-text {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  background: #f5f7fa;
+  color: #263445;
+  font: inherit;
+}
+
+.admin-prescription-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #263445;
+  font-size: 14px;
+}
+
+.admin-prescription-confirm input {
+  margin-top: 3px;
+}
+
+.admin-prescription-preview {
+  display: flex;
+  flex-direction: column;
+  width: min(1000px, 94vw);
+  height: min(850px, 90vh);
+}
+
+.admin-prescription-preview iframe {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  border: 0;
+}
+
+.admin-field select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d9e1eb;
+  border-radius: 7px;
+  background: #fff;
+  font: inherit;
+}
+
+@media (max-width: 640px) {
+  .admin-prescription-card {
+    padding: 14px;
+  }
+
+  .admin-prescription-card > header {
+    flex-direction: column;
+  }
+}

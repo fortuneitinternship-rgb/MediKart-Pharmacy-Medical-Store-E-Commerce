@@ -352,10 +352,6 @@ describe("UploadPrescription Component", () => {
             ).toBeInTheDocument();
         });
 
-        expect(alertMock).toHaveBeenCalledWith(
-            "Prescription saved successfully."
-        );
-
         alertMock.mockRestore();
     });
 

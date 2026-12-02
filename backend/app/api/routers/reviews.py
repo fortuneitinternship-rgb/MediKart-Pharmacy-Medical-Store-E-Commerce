@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -12,12 +12,14 @@ router = APIRouter(prefix="/api/reviews", tags=["Product Reviews"])
 
 
 @router.get("", response_model=list[ProductReviewResponse])
-def get_reviews(db: Session = Depends(get_db)):
-    return (
-        db.query(ProductReview)
-        .order_by(ProductReview.created_at.desc())
-        .all()
-    )
+def get_reviews(
+    product_id: int | None = Query(default=None, ge=1),
+    db: Session = Depends(get_db),
+):
+    query = db.query(ProductReview)
+    if product_id is not None:
+        query = query.filter(ProductReview.product_id == product_id)
+    return query.order_by(ProductReview.created_at.desc()).all()
 
 
 @router.post(
@@ -31,20 +33,23 @@ def create_review(
     db: Session = Depends(get_db),
 ):
     product_name = data.product.strip()
-    product = (
-        db.query(Product)
-        .filter(Product.name == product_name, Product.is_active.is_(True))
-        .first()
-    )
+    product_query = db.query(Product).filter(Product.is_active.is_(True))
+    if data.product_id is not None:
+        product_query = product_query.filter(Product.id == data.product_id)
+    else:
+        product_query = product_query.filter(Product.name == product_name)
+    product = product_query.first()
     if product is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="An active product with this name was not found.",
         )
+    product_name = product.name
 
     review = ProductReview(
         name=current_user.name,
         product=product_name,
+        product_id=product.id,
         rating=data.rating,
         review=data.review.strip(),
         user_id=current_user.id,
@@ -55,7 +60,7 @@ def create_review(
         db.query(
             ProductReview.rating,
         )
-        .filter(ProductReview.product == product_name)
+        .filter(ProductReview.product_id == product.id)
         .all()
     )
     product.rating = sum(row.rating for row in aggregates) / len(aggregates)

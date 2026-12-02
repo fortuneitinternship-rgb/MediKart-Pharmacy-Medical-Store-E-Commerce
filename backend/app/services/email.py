@@ -1,6 +1,7 @@
 import logging
 import smtplib
 import ssl
+from typing import Literal
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -13,25 +14,37 @@ class EmailDeliveryError(RuntimeError):
     pass
 
 
-def send_otp_email(receiver_email: str, otp: str) -> None:
+def send_otp_email(
+    receiver_email: str,
+    otp: str,
+    *,
+    purpose: Literal["verification", "password_reset"] = "verification",
+) -> None:
     message = MIMEMultipart("alternative")
-    message["Subject"] = "MediKart - Your OTP"
+    is_password_reset = purpose == "password_reset"
+    message["Subject"] = (
+        "MediKart - Password reset code"
+        if is_password_reset
+        else "MediKart - Your verification code"
+    )
     message["From"] = settings.SMTP_EMAIL
     message["To"] = receiver_email
 
     expiry = settings.OTP_EXPIRE_MINUTES
+    purpose_text = "password reset" if is_password_reset else "verification"
     message.attach(MIMEText(
-        f"Your MediKart verification code is {otp}. "
-        f"It expires in {expiry} minutes. If you did not request this code, ignore this email.",
+        f"Your MediKart {purpose_text} code is {otp}. "
+        f"It expires in {expiry} minutes. "
+        f"If you did not request this {purpose_text}, ignore this email.",
         "plain",
         "utf-8",
     ))
     message.attach(MIMEText(
         "<html><body>"
-        "<p>Your MediKart verification code is:</p>"
+        f"<p>Your MediKart {purpose_text} code is:</p>"
         f'<p style="font-size:24px;font-weight:bold;letter-spacing:4px">{otp}</p>'
         f"<p>This code expires in {expiry} minutes.</p>"
-        "<p>If you did not request this code, you can ignore this email.</p>"
+        f"<p>If you did not request this {purpose_text}, you can ignore this email.</p>"
         "</body></html>",
         "html",
         "utf-8",

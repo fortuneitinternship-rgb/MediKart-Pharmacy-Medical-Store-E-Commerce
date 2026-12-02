@@ -1,15 +1,28 @@
+import logging
+from datetime import datetime
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_admin, get_current_user
 from app.database.database import get_db
 from app.models.order import Order
+from app.models.notification import Notification
+from app.models.product import Product
 from app.models.submission import (
     HealthRecord,
     OrderFeedback,
     Prescription,
 )
 from app.models.user import User
+from app.services.prescription_ocr import (
+    PrescriptionOcrFailed,
+    PrescriptionOcrUnavailable,
+    extract_prescription_text,
+)
 from app.schemas.submission import (
     HealthRecordCreate,
     HealthRecordResponse,
@@ -18,12 +31,19 @@ from app.schemas.submission import (
 )
 
 router = APIRouter(tags=["Submissions"])
+logger = logging.getLogger(__name__)
 MAX_PRESCRIPTION_SIZE = 10 * 1024 * 1024
 PRESCRIPTION_TYPES = {
     "application/pdf",
     "image/jpeg",
     "image/png",
 }
+
+
+class PrescriptionRecommendationCreate(BaseModel):
+    product_ids: list[int] = Field(min_length=1, max_length=20)
+    pharmacist_verified: bool
+    message: str = Field(default="", max_length=1500)
 
 
 @router.post(
@@ -126,11 +146,25 @@ async def upload_prescription(
             detail="Prescription file must be 10 MB or smaller",
         )
 
+    try:
+        ocr_text = extract_prescription_text(content, file.content_type)
+        ocr_status = "completed" if ocr_text else "no_text"
+    except PrescriptionOcrUnavailable:
+        logger.exception("Local prescription OCR is unavailable.")
+        ocr_text = None
+        ocr_status = "unavailable"
+    except PrescriptionOcrFailed:
+        logger.exception("Could not read uploaded prescription with local OCR.")
+        ocr_text = None
+        ocr_status = "failed"
+
     prescription = Prescription(
         user_id=current_user.id,
         filename=(file.filename or "prescription").replace("\\", "/").split("/")[-1],
         content_type=file.content_type,
         content=content,
+        ocr_text=ocr_text,
+        ocr_status=ocr_status,
     )
     db.add(prescription)
     db.commit()
@@ -149,3 +183,110 @@ def get_prescriptions(
     return db.query(Prescription).filter(
         Prescription.user_id == current_user.id
     ).order_by(Prescription.created_at.desc()).all()
+
+
+@router.get(
+    "/api/admin/prescriptions",
+)
+def get_admin_prescriptions(
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    records = (
+        db.query(Prescription, User)
+        .join(User, Prescription.user_id == User.id)
+        .order_by(Prescription.created_at.desc(), Prescription.id.desc())
+        .all()
+    )
+    return [
+        {
+            "id": prescription.id,
+            "user_id": prescription.user_id,
+            "customer_name": customer.name,
+            "customer_email": customer.email,
+            "filename": prescription.filename,
+            "content_type": prescription.content_type,
+            "ocr_text": prescription.ocr_text,
+            "ocr_status": prescription.ocr_status,
+            "created_at": prescription.created_at,
+            "reviewed_at": prescription.reviewed_at,
+        }
+        for prescription, customer in records
+    ]
+
+
+@router.get("/api/admin/prescriptions/{prescription_id}/file")
+def get_admin_prescription_file(
+    prescription_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    prescription = db.get(Prescription, prescription_id)
+    if prescription is None:
+        raise HTTPException(status_code=404, detail="Prescription not found.")
+
+    filename = prescription.filename.replace('"', "")
+    return Response(
+        content=prescription.content,
+        media_type=prescription.content_type,
+        headers={
+            "Content-Disposition": f"inline; filename*=UTF-8''{quote(filename)}",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/api/admin/prescriptions/{prescription_id}/recommendations")
+def send_prescription_recommendations(
+    prescription_id: int,
+    data: PrescriptionRecommendationCreate,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    if not data.pharmacist_verified:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="An authorized pharmacist must verify the prescription and product matches.",
+        )
+
+    prescription = db.get(Prescription, prescription_id)
+    if prescription is None:
+        raise HTTPException(status_code=404, detail="Prescription not found.")
+
+    selected_ids = set(data.product_ids)
+    products = (
+        db.query(Product)
+        .filter(Product.id.in_(selected_ids), Product.is_active.is_(True))
+        .order_by(Product.name.asc())
+        .all()
+    )
+    if len(products) != len(selected_ids):
+        raise HTTPException(
+            status_code=404,
+            detail="One or more selected products are unavailable.",
+        )
+
+    product_names = ", ".join(product.name for product in products)
+    extra_message = data.message.strip()
+    message = (
+        f"An authorized pharmacist reviewed your prescription and recommends: "
+        f"{product_names}. Please confirm these items with your healthcare "
+        f"provider and add them to your order when ready."
+    )
+    if extra_message:
+        message = f"{message}\n\n{extra_message}"
+
+    db.add(
+        Notification(
+            user_id=prescription.user_id,
+            title="Prescription reviewed",
+            message=message,
+            link="/shop",
+        )
+    )
+    prescription.reviewed_at = datetime.utcnow()
+    db.commit()
+    return {
+        "message": "Product recommendations sent to the customer.",
+        "product_ids": sorted(selected_ids),
+    }

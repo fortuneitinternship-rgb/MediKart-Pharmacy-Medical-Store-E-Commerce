@@ -208,8 +208,8 @@ const ForgotPassword = ({ onClose, onSwitchToLogin }) => {
             <h2>Forgot Password?</h2>
 
             <p>
-              Enter your registered email address
-              and we'll send you a 6-digit OTP.
+              Enter your registered email address. An administrator will review
+              the request before a 6-digit OTP is sent.
             </p>
 
             <form onSubmit={handleSendOTP}>
@@ -238,7 +238,10 @@ const ForgotPassword = ({ onClose, onSwitchToLogin }) => {
 
             <h2>Verify OTP</h2>
 
-            <p> Enter the 6-digit OTP sent to <br /> <strong>{email}</strong> </p>
+            <p>
+              Your request is awaiting administrator approval. If approved,
+              enter the 6-digit OTP sent to <strong>{email}</strong>.
+            </p>
 
             <form onSubmit={handleVerifyOTP}>
               <div className="otp-input">

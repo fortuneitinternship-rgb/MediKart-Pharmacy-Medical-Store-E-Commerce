@@ -516,27 +516,4 @@ describe("Login Component", () => {
         );
     });
 
-    // 26. SOCIAL LOGIN BUTTONS
-    test("displays social login buttons", () => {
-        renderLogin();
-
-        expect(
-            screen.getByRole("button", {
-                name: /google login/i,
-            })
-        ).toBeInTheDocument();
-
-        expect(
-            screen.getByRole("button", {
-                name: /facebook login/i,
-            })
-        ).toBeInTheDocument();
-
-        expect(
-            screen.getByRole("button", {
-                name: /apple login/i,
-            })
-        ).toBeInTheDocument();
-    });
-
 });

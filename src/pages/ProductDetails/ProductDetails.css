@@ -102,6 +102,76 @@
   color: #555;
 }
 
+.product-reviews {
+  margin: 35px 0;
+  padding: 24px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.product-reviews h2 {
+  margin: 0 0 20px;
+}
+
+.product-review-form {
+  display: grid;
+  gap: 14px;
+  max-width: 650px;
+}
+
+.product-review-form label {
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.product-review-form select,
+.product-review-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font: inherit;
+}
+
+.product-review-form button {
+  justify-self: start;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 7px;
+  background: #16a34a;
+  color: #fff;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.product-review-form button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.product-review-list article {
+  padding: 16px 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.product-review-list article:last-child {
+  border-bottom: 0;
+}
+
+.product-review-list article span {
+  margin-left: 12px;
+  color: #a56b08;
+}
+
+.product-review-list article p {
+  margin: 8px 0 0;
+  color: #475569;
+  white-space: pre-wrap;
+}
+
 .quantity-area {
   margin: 25px 0;
 }

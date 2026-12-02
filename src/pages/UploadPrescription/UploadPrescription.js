@@ -70,7 +70,9 @@ const UploadPrescription = () => {
             const savedPrescription = await uploadPrescription(file);
             setPrescriptions((current) => [savedPrescription, ...current]);
             setFile(null);
-            window.alert("Prescription saved successfully.");
+            window.alert(savedPrescription.ocr_status === "completed"
+                ? "Prescription uploaded. A pharmacist will review it before product recommendations are sent."
+                : "Prescription uploaded for manual review. Local OCR could not read this file.");
         } catch (uploadError) {
             setError(getApiErrorMessage(
                 uploadError,
@@ -141,9 +143,10 @@ const UploadPrescription = () => {
                     <div className="uploaded-prescriptions">
                         <h3>Uploaded prescriptions</h3>
                         {prescriptions.map((prescription) => (
-                            <p key={prescription.id}>
-                                {prescription.filename}
-                            </p>
+                            <div key={prescription.id}>
+                                <p>{prescription.filename}</p>
+                                <small>OCR: {prescription.ocr_status || "pending"} · awaiting pharmacist review</small>
+                            </div>
                         ))}
                     </div>
                 )}
