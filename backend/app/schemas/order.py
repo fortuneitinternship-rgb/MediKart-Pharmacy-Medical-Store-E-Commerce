@@ -120,6 +120,11 @@ class OrderResponse(BaseModel):
     cancellation_reason: Optional[str] = None
     cancelled_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
+    payment_created_at: Optional[datetime] = None
+    paid_at: Optional[datetime] = None
+    delivery_status_updated_at: Optional[datetime] = None
+    delivered_at: Optional[datetime] = None
+    tracking_id: Optional[str] = None
 
     items: list[OrderItemResponse] = Field(default_factory=list)
 

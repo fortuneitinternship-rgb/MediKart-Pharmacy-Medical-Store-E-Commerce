@@ -2,9 +2,11 @@ import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import SearchBar from "./SearchBar";
+import { getProducts } from "../../api/productApi";
 
-// Mock products so the test does not depend on your full products.js file
-jest.mock("../../data/products", () => [
+jest.mock("../../api/productApi", () => ({ getProducts: jest.fn() }));
+
+const catalogProducts = [
   {
     id: 1,
     name: "Paracetamol",
@@ -23,9 +25,14 @@ jest.mock("../../data/products", () => [
     price: 399,
     image: "/test-image.png",
   },
-]);
+];
 
 describe("SearchBar Component", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getProducts.mockResolvedValue(catalogProducts);
+  });
+
   test("renders search input", () => {
     render(
       <MemoryRouter>
@@ -56,7 +63,7 @@ describe("SearchBar Component", () => {
     expect(input).toHaveValue("Paracetamol");
   });
 
-  test("shows matching product", () => {
+  test("shows matching products from the storefront API", async () => {
     render(
       <MemoryRouter>
         <SearchBar />
@@ -71,16 +78,15 @@ describe("SearchBar Component", () => {
       target: { value: "Paracetamol" },
     });
 
-    expect(
-      screen.getByText("Paracetamol")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Paracetamol")).toBeInTheDocument();
 
     expect(
       screen.getByText("₹99")
     ).toBeInTheDocument();
+    expect(getProducts).toHaveBeenCalledTimes(1);
   });
 
-  test("shows multiple matching products", () => {
+  test("shows multiple matching products", async () => {
     render(
       <MemoryRouter>
         <SearchBar />
@@ -95,16 +101,14 @@ describe("SearchBar Component", () => {
       target: { value: "Dolo" },
     });
 
-    expect(
-      screen.getByText("Dolo 650")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Dolo 650")).toBeInTheDocument();
 
     expect(
       screen.getByText("₹120")
     ).toBeInTheDocument();
   });
 
-  test("shows no products found for invalid search", () => {
+  test("shows no products found for invalid search", async () => {
     render(
       <MemoryRouter>
         <SearchBar />
@@ -119,12 +123,10 @@ describe("SearchBar Component", () => {
       target: { value: "xyz123" },
     });
 
-    expect(
-      screen.getByText("No products found")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("No products found")).toBeInTheDocument();
   });
 
-  test("search is case insensitive", () => {
+  test("search is case insensitive", async () => {
     render(
       <MemoryRouter>
         <SearchBar />
@@ -139,12 +141,10 @@ describe("SearchBar Component", () => {
       target: { value: "paracetamol" },
     });
 
-    expect(
-      screen.getByText("Paracetamol")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Paracetamol")).toBeInTheDocument();
   });
 
-  test("clear button clears the search", () => {
+  test("clear button clears the search", async () => {
     render(
       <MemoryRouter>
         <SearchBar />
@@ -160,6 +160,7 @@ describe("SearchBar Component", () => {
     });
 
     expect(input).toHaveValue("Paracetamol");
+    expect(await screen.findByText("Paracetamol")).toBeInTheDocument();
 
     const clearButton = document.querySelector(
       ".search-close-icon"
@@ -176,7 +177,7 @@ describe("SearchBar Component", () => {
     ).not.toBeInTheDocument();
   });
 
-  test("product link has correct URL", () => {
+  test("product link uses the ID returned by the storefront API", async () => {
     render(
       <MemoryRouter>
         <SearchBar />
@@ -191,13 +192,30 @@ describe("SearchBar Component", () => {
       target: { value: "Paracetamol" },
     });
 
-    const productLink = screen.getByRole("link", {
+    const productLink = await screen.findByRole("link", {
       name: /Paracetamol/i,
     });
 
     expect(productLink).toHaveAttribute(
       "href",
       "/product/1"
+    );
+  });
+
+  test("shows an explicit message when the storefront catalog cannot be loaded", async () => {
+    getProducts.mockRejectedValueOnce(new Error("API unavailable"));
+    render(
+      <MemoryRouter>
+        <SearchBar />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("Search Medicines..."), {
+      target: { value: "Dolo" },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Products could not be loaded."
     );
   });
 });

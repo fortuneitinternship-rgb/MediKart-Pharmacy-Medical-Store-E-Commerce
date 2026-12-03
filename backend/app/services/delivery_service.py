@@ -1,9 +1,9 @@
 
 from datetime import datetime
-from uuid import uuid4
 from sqlalchemy.orm import Session
 from app.models.delivery import Delivery
 from app.models.order import Order
+from app.services.identifiers import generate_unique_tracking_id
 
 
 DELIVERY_STATUSES = [
@@ -73,7 +73,7 @@ def backfill_missing_deliveries(db: Session) -> int:
                 customer_name=order.customer_name,
                 customer_phone=order.phone,
                 delivery_address=address,
-                tracking_id=f"MKD-{uuid4().hex[:10].upper()}",
+                tracking_id=generate_unique_tracking_id(db),
                 status=DELIVERY_STATUS_BY_ORDER_STATUS.get(
                     order.status, "Pending"
                 ),
@@ -87,7 +87,7 @@ def backfill_missing_deliveries(db: Session) -> int:
 def create_delivery(db: Session, data):
     delivery = Delivery(
         **data.model_dump(),
-        tracking_id=f"MKD-{uuid4().hex[:10].upper()}",
+        tracking_id=generate_unique_tracking_id(db),
         status="Pending"
     )
 

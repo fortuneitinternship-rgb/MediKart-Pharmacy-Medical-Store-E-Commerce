@@ -38,6 +38,8 @@ const TrackOrder = () => {
     const [recentOrders, setRecentOrders] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+    const [refreshError, setRefreshError] = useState("");
+    const [lastSyncedAt, setLastSyncedAt] = useState(null);
 
     // Format address whether object or string
     const formatAddress = (addr) => {
@@ -58,13 +60,8 @@ const TrackOrder = () => {
         return parts.length > 0 ? parts.join(", ") : "Address details available in account";
     };
 
-    // Format Date
-    const formatDate = (date) => {
+    const formatDateTime = (date) => {
         if (!date) return "Date not available";
-
-        if (typeof date === "string" && /^\d{1,2}\s+[A-Za-z]+\s+\d{4}$/.test(date)) {
-            return date;
-        }
 
         const text = String(date);
         const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text);
@@ -77,6 +74,8 @@ const TrackOrder = () => {
             day: "numeric",
             month: "short",
             year: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
             timeZone: "Asia/Kolkata",
         }).format(parsed);
     };
@@ -101,16 +100,18 @@ const TrackOrder = () => {
     }, []);
 
     const performSearch = useCallback(
-        async (targetId) => {
+        async (targetId, { silent = false } = {}) => {
             const enteredId = String(targetId || "").trim();
             if (!enteredId) {
                 alert("Please enter your Order ID");
                 return;
             }
 
-            setLoading(true);
-            setError("");
-            setOrder(null);
+            if (!silent) {
+                setLoading(true);
+                setError("");
+                setOrder(null);
+            }
             setSearched(true);
 
             try {
@@ -120,6 +121,8 @@ const TrackOrder = () => {
                     getOrderTracking(cleanId),
                 ]);
 
+                setRefreshError("");
+                setLastSyncedAt(new Date());
                 setOrder({
                     ...orderData,
                     orderId: orderData.order_id || orderData.orderId || cleanId,
@@ -131,6 +134,21 @@ const TrackOrder = () => {
                         orderData.ordered_at ||
                         orderData.date,
                     paymentMethod: orderData.payment_method || orderData.paymentMethod,
+                    paymentStatus:
+                        trackingData.payment_status ||
+                        orderData.payment_status ||
+                        orderData.paymentStatus,
+                    paymentCreatedAt:
+                        trackingData.payment_created_at ||
+                        orderData.payment_created_at,
+                    paidAt: trackingData.paid_at || orderData.paid_at,
+                    deliveryStatusUpdatedAt:
+                        trackingData.delivery_status_updated_at ||
+                        orderData.delivery_status_updated_at,
+                    deliveredAt:
+                        trackingData.delivered_at || orderData.delivered_at,
+                    cancelledAt:
+                        trackingData.cancelled_at || orderData.cancelled_at,
                     deliveryType: orderData.delivery_type || orderData.deliveryType,
                     deliveryCharge: orderData.delivery_charge ?? orderData.deliveryCharge,
                     discount: orderData.discount,
@@ -157,13 +175,19 @@ const TrackOrder = () => {
                     estimatedDelivery: trackingData.delivery_time || orderData.delivery_time,
                 });
             } catch (requestError) {
-                setError(
+                const message =
                     requestError.response?.data?.detail ||
                     requestError.message ||
-                    "Unable to load tracking details."
-                );
+                    "Unable to load tracking details.";
+                if (silent) {
+                    setRefreshError("Live update failed. Retrying automatically.");
+                } else {
+                    setError(message);
+                }
             } finally {
-                setLoading(false);
+                if (!silent) {
+                    setLoading(false);
+                }
             }
         },
         []
@@ -181,6 +205,16 @@ const TrackOrder = () => {
             performSearch(initialId);
         }
     }, [location, params, performSearch]);
+
+    useEffect(() => {
+        if (!order?.orderId) return undefined;
+
+        const intervalId = window.setInterval(() => {
+            performSearch(order.orderId, { silent: true });
+        }, 30000);
+
+        return () => window.clearInterval(intervalId);
+    }, [order?.orderId, performSearch]);
 
     // Copy Order ID
     const handleCopy = () => {
@@ -231,6 +265,31 @@ const TrackOrder = () => {
             : productTotal - discount + deliveryCharge;
 
     const currentStep = getCurrentStep(order?.status);
+    const paymentIsPaid =
+        String(order?.paymentStatus || "").toLowerCase() === "paid";
+    const latestStatusDate =
+        order?.cancelledAt ||
+        order?.deliveredAt ||
+        order?.deliveryStatusUpdatedAt;
+    const orderActivity = [
+        {
+            title: "Order booked",
+            date: order?.orderDate,
+            detail: "Your order was received by MediKart.",
+        },
+        {
+            title: paymentIsPaid ? "Payment received" : "Payment status",
+            date: paymentIsPaid ? order?.paidAt : null,
+            detail: paymentIsPaid
+                ? `${order.paymentMethod || "Online payment"} · ₹${totalAmount.toLocaleString()}`
+                : `${order?.paymentStatus || "Pending"} — no completed payment time recorded.`,
+        },
+        {
+            title: "Latest order status",
+            date: latestStatusDate,
+            detail: order?.status || "Order Confirmed",
+        },
+    ];
 
     return (
         <div className="track-page">
@@ -243,7 +302,14 @@ const TrackOrder = () => {
                 {/* Header */}
                 <div className="track-header">
                     <h1>Track Your Order</h1>
-                    <p>Enter your MediKart Order ID to check its latest saved status.</p>
+                    <p>Enter your MediKart Order ID to view its latest saved status and event times.</p>
+                    {order && (
+                        <p className="tracking-refresh-status" role="status" aria-live="polite">
+                            Live updates every 30 seconds
+                            {lastSyncedAt && ` · Last checked ${formatDateTime(lastSyncedAt)}`}
+                            {refreshError && ` · ${refreshError}`}
+                        </p>
+                    )}
                 </div>
 
                 {/* Search Card */}
@@ -356,8 +422,8 @@ const TrackOrder = () => {
                         <div className="basic-info">
                             <div>
                                 <FaCalendarAlt />
-                                <span>Order Date</span>
-                                <strong>{formatDate(
+                                <span>Booked at</span>
+                                <strong>{formatDateTime(
                                     order.orderDate ||
                                     order.created_at ||
                                     order.createdAt ||
@@ -371,6 +437,14 @@ const TrackOrder = () => {
                                 <FaCreditCard />
                                 <span>Payment</span>
                                 <strong>{order.paymentMethod || "Online Payment"}</strong>
+                                <small>
+                                    {order.paymentStatus || "Status unavailable"}
+                                    {paymentIsPaid && ` · Paid ${
+                                        order.paidAt
+                                            ? formatDateTime(order.paidAt)
+                                            : "(payment time unavailable)"
+                                    }`}
+                                </small>
                             </div>
 
                             <div>
@@ -417,6 +491,31 @@ const TrackOrder = () => {
                                     );
                                 })}
                             </div>
+                        </div>
+
+                        <div className="details-section">
+                            <div className="section-title">
+                                <FaClock />
+                                <h2>Order Activity</h2>
+                            </div>
+                            <ol className="order-activity" aria-label="Order event timeline">
+                                {orderActivity.map((event) => (
+                                    <li className="order-activity-event" key={event.title}>
+                                        <span className="order-activity-marker" aria-hidden="true" />
+                                        <div>
+                                            <strong>{event.title}</strong>
+                                            <p>{event.detail}</p>
+                                            <time>
+                                                {event.date
+                                                    ? formatDateTime(event.date)
+                                                    : event.title === "Payment status" && !paymentIsPaid
+                                                        ? "Payment time will appear after payment is completed"
+                                                        : "Event time unavailable"}
+                                            </time>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ol>
                         </div>
 
                         {/* Ordered Products */}

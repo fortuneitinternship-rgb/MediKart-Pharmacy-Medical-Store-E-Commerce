@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import api, { getApiErrorMessage } from "../services/api";
 import "./AdminWorkflow.css";
 
-export default function AdminPrescriptions({ products }) {
+export default function AdminPrescriptions({ products = [] }) {
   const [prescriptions, setPrescriptions] = useState([]);
   const [selectedProducts, setSelectedProducts] = useState({});
   const [verified, setVerified] = useState({});

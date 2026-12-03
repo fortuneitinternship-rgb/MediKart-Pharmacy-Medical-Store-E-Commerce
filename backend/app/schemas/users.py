@@ -70,3 +70,19 @@ class UserProfileUpdate(BaseModel):
         if not self.model_fields_set:
             raise ValueError("At least one editable field is required")
         return self
+
+
+class AdminPasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+    confirm_password: str = Field(min_length=8, max_length=128)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def passwords_match(self):
+        if self.new_password != self.confirm_password:
+            raise ValueError("New password and confirmation do not match")
+        if self.current_password == self.new_password:
+            raise ValueError("New password must be different from the current password")
+        return self

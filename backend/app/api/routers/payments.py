@@ -5,6 +5,7 @@ import hmac
 import logging
 import time
 import uuid
+from datetime import datetime, timezone
 
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
@@ -71,7 +72,13 @@ def set_payment_state(
     order: Order | None = None,
 ) -> None:
     """Set the payment status and mirror it on the order."""
+    previous_status = payment.status
     payment.status = new_status
+    if new_status == "Paid" and previous_status != "Paid":
+        payment.paid_at = datetime.now(timezone.utc)
+    elif new_status != "Paid" and previous_status != "Paid":
+        payment.paid_at = None
+
     target = order if order is not None else payment.order
     if target is not None:
         target.payment_status = new_status

@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Literal
 
@@ -13,11 +12,16 @@ from app.database.database import get_db
 from app.models.address import Address
 from app.models.cart_item import CartItem
 from app.models.coupon import Coupon
+from app.models.delivery import Delivery
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.payment import Payment
 from app.models.product import Product
 from app.services.coupons import calculate_coupon_discount
+from app.services.identifiers import (
+    generate_unique_order_id,
+    generate_unique_tracking_id,
+)
 
 router = APIRouter(
     prefix="/api/checkout",
@@ -366,7 +370,7 @@ def create_checkout_order(
     total = money(taxable_amount + tax_amount + delivery_charge)
 
     address = payload.shipping_address
-    order_id = f"MK{datetime.now(timezone.utc):%Y%m%d%H%M%S%f}"
+    order_id = generate_unique_order_id(db)
     order = Order(
         order_id=order_id,
         user_id=current_user.id,
@@ -393,6 +397,27 @@ def create_checkout_order(
     try:
         db.add(order)
         db.flush()  # Obtain order.id before adding order items.
+
+        tracking_id = generate_unique_tracking_id(db)
+        db.add(
+            Delivery(
+                order_id=order.id,
+                customer_name=order.customer_name,
+                customer_phone=order.phone,
+                delivery_address=", ".join(
+                    part
+                    for part in (
+                        order.address,
+                        order.city,
+                        order.state,
+                        order.pincode,
+                    )
+                    if part
+                ),
+                tracking_id=tracking_id,
+                status="Pending",
+            )
+        )
 
         for line in order_lines:
             product = products[line["product_id"]]
@@ -475,6 +500,7 @@ def create_checkout_order(
             "total_amount": order.total_amount,
             "status": order.status,
             "created_at": order.created_at,
+            "tracking_id": tracking_id,
             "items": [
                 {
                     "id": item.id,

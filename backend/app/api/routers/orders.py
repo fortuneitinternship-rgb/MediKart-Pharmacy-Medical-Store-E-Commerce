@@ -1,8 +1,6 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
-import uuid
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -18,6 +16,10 @@ from app.schemas.order import (
     OrderCancelRequest,
     OrderCreate,
     OrderResponse,
+)
+from app.services.identifiers import (
+    generate_unique_order_id,
+    generate_unique_tracking_id,
 )
 
 
@@ -36,15 +38,16 @@ def round_money(value) -> float:
     )
 
 
-def generate_order_id() -> str:
-    return "MK" + uuid.uuid4().hex[:12].upper()
-
-
 def serialize_order(order: Order, db: Session) -> dict:
     items = (
         db.query(OrderItem)
         .filter(OrderItem.order_id == order.id)
         .all()
+    )
+    delivery = (
+        db.query(Delivery)
+        .filter(Delivery.order_id == order.id)
+        .first()
     )
 
     delivery_address = None
@@ -79,6 +82,15 @@ def serialize_order(order: Order, db: Session) -> dict:
         "cancellation_reason": order.cancellation_reason,
         "cancelled_at": order.cancelled_at,
         "created_at": order.created_at,
+        "payment_created_at": (
+            order.payment.created_at if order.payment else None
+        ),
+        "paid_at": order.payment.paid_at if order.payment else None,
+        "delivery_status_updated_at": (
+            delivery.updated_at if delivery else None
+        ),
+        "delivered_at": delivery.delivered_at if delivery else None,
+        "tracking_id": delivery.tracking_id if delivery else None,
         "items": items,
     }
 
@@ -202,7 +214,7 @@ def create_order(
             )
 
         new_order = Order(
-            order_id=generate_order_id(),
+            order_id=generate_unique_order_id(db),
             user_id=current_user.id,
             address_id=saved_address.id if saved_address else None,
             customer_name=customer_name,
@@ -252,7 +264,7 @@ def create_order(
                     )
                     if part
                 ),
-                tracking_id=f"MKD-{uuid.uuid4().hex[:10].upper()}",
+                tracking_id=generate_unique_tracking_id(db),
                 status="Pending",
             )
         )
@@ -453,11 +465,22 @@ def track_order(
             else delivery.status
         ),
         "created_at": order.created_at,
+        "payment_status": order.payment_status,
+        "payment_method": order.payment_method,
+        "payment_created_at": (
+            order.payment.created_at if order.payment else None
+        ),
+        "paid_at": order.payment.paid_at if order.payment else None,
         "delivery_type": order.delivery_type,
         "delivery_time": (
             delivery.estimated_delivery.isoformat()
             if delivery and delivery.estimated_delivery
             else order.delivery_time
         ),
+        "delivery_status_updated_at": (
+            delivery.updated_at if delivery else None
+        ),
+        "delivered_at": delivery.delivered_at if delivery else None,
+        "cancelled_at": order.cancelled_at,
         "tracking_id": delivery.tracking_id if delivery else None,
     }

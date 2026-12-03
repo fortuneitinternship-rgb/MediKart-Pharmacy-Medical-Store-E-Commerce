@@ -5,9 +5,8 @@ import { toast } from "react-toastify";
 
 import styles from "./FlashSale.module.css";
 
+import { getFlashSaleProducts } from "../api/productApi";
 import { addProductToCart } from "../api/cartApi";
-import products from "../data/products";
-import { getUniqueProductsByImage } from "../utils/productImage";
 import {
   getProductImage,
   handleProductImageError,
@@ -70,15 +69,10 @@ const FlashSale = () => {
         setLoading(true);
         setError("");
 
-        const saleIds = [350, 200, 300, 148, 169, 144, 120, 354];
-        const catalogSaleProducts = getUniqueProductsByImage(
-          saleIds
-            .map((id) => products.find((product) => Number(product.id) === id))
-            .filter(Boolean)
-        ).slice(0, 8);
+        const saleProducts = await getFlashSaleProducts();
 
         if (isMounted) {
-          setFlashSaleProducts(catalogSaleProducts);
+          setFlashSaleProducts(Array.isArray(saleProducts) ? saleProducts : []);
         }
       } catch (loadError) {
         console.error(
@@ -252,14 +246,14 @@ const FlashSale = () => {
 
               {/* PRICE */}
               <div className={styles.priceSection}>
-                {(product.originalPrice || product.original_price) &&
-                  Number(product.originalPrice || product.original_price) > Number(product.price || 0) && (
+                {(product.originalPrice || product.original_price || (product.discount_price != null ? product.price : null)) &&
+                  Number(product.originalPrice || product.original_price || product.price) > Number(product.discount_price ?? product.price ?? 0) && (
                     <span className={styles.originalPrice}>
-                      ₹{Number(product.originalPrice || product.original_price).toLocaleString("en-IN")}
+                      ₹{Number(product.originalPrice || product.original_price || product.price).toLocaleString("en-IN")}
                     </span>
                   )}
                 <span className={styles.discountedPrice}>
-                  ₹{Number(product.price || 0).toLocaleString("en-IN")}
+                  ₹{Number(product.discount_price ?? product.price ?? 0).toLocaleString("en-IN")}
                 </span>
               </div>
 

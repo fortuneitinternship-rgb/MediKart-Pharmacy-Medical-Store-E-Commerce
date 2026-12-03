@@ -18,19 +18,28 @@
   color: #14532d;
 }
 
-.admin-shell button:active,
-.admin-shell .admin-primary-btn:focus,
-.admin-shell .admin-secondary-btn:focus {
-  border-color: #14532d;
-  background-color: #14532d;
+.admin-shell button:active {
+  transform: translateY(1px);
+}
+
+.admin-shell .admin-primary-btn:active {
+  border-color: #0f55b4;
+  background-color: #0f55b4;
   color: #fff;
+}
+
+.admin-shell .admin-secondary-btn:active,
+.admin-shell .admin-refresh:active {
+  border-color: #b9c9de;
+  background-color: #f4f7fb;
+  color: #172b4d;
 }
 
 .admin-shell button:focus-visible,
 .admin-metric:focus-visible,
 .admin-nav-link:focus-visible,
 .admin-refresh:focus-visible {
-  outline: 2px solid #14532d;
+  outline: 2px solid #1769d2;
   outline-offset: 2px;
 }
 
@@ -68,6 +77,8 @@
   gap: 48px;
   min-height: 220px;
   padding: 18px 24px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .admin-pie-chart {
@@ -104,6 +115,7 @@
   display: grid;
   gap: 14px;
   min-width: min(100%, 340px);
+  max-width: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -203,33 +215,62 @@
 .admin-settings-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  padding: 20px;
+  gap: 16px;
+  padding: 22px 20px;
 }
 
 .admin-settings-grid article {
-  display: grid;
-  gap: 8px;
-  padding: 12px 0;
-  border-bottom: 1px solid #e2e7ef;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #e2e7ef;
+  border-radius: 12px;
+  background: #fbfcfe;
 }
 
-.admin-settings-grid article>span,
+.admin-settings-grid article > div {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.admin-settings-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #eaf2ff;
+  color: #1769d2;
+  font-size: 16px;
+}
+
+.admin-settings-grid .admin-settings-label,
 .admin-settings-grid article small {
   color: #66758b;
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.admin-settings-grid article strong {
+  color: #172b4d;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 .admin-health-online {
-  color: #14532d;
+  color: #187747 !important;
 }
 
 .admin-health-offline {
-  color: #b42318;
+  color: #b42318 !important;
 }
 
-.admin-settings-panel>.admin-secondary-btn {
-  margin-left: 20px;
+.admin-settings-actions {
+  padding: 0 20px;
 }
 
 .delivery-table input {
@@ -274,6 +315,22 @@
 
   .admin-pie-legend {
     width: 100%;
+  }
+}
+
+@media (max-width: 430px) {
+  .admin-pie-layout {
+    padding: 16px 12px;
+    gap: 18px;
+  }
+
+  .admin-pie-legend li {
+    grid-template-columns: 12px minmax(0, 1fr);
+  }
+
+  .admin-pie-legend li strong {
+    grid-column: 2;
+    overflow-wrap: anywhere;
   }
 }
 

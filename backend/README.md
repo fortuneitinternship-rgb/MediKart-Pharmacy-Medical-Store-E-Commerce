@@ -23,7 +23,7 @@ uvicorn app.main:app --reload
 The local MySQL connection in `.env.example` is:
 
 ```dotenv
-DATABASE_URL=mysql+pymysql://medikart_user:your_password@localhost:3306/medikart
+DATABASE_URL=mysql+pymysql://medikart_user:root@localhost:3306/medikart
 ```
 
 Copy `.env.example` to `.env` before starting the API. The example is configured for MySQL; replace its `DATABASE_URL` with `sqlite:///./medikart.db` to use SQLite instead. `.env` is ignored by Git; do not commit real database credentials. All backend API reads and writes share this `DATABASE_URL`, including users, products, cart, wishlist, addresses, orders, payments, and submissions.
@@ -32,7 +32,7 @@ Open interactive API docs at http://127.0.0.1:8000/docs. CORS reads comma-separa
 
 ## Ratings, notifications, sales, and prescriptions
 
-Product ratings are attached to product IDs and are visible on product details and in the admin review list. Administrators can send a notification to one active customer or broadcast to all active customers; customers see and manage these messages on their Notifications page. Product sales pace is calculated from units sold during the last 30 days, excluding cancelled orders, and classified relative to the catalogue (fast: top quarter, normal: middle half, slow: bottom quarter; no sales is slow).
+Product ratings are attached to product IDs and are visible on product details and in the admin review list. Administrators can send a notification to one active customer or broadcast to all active customers; customers see and manage these messages on their Notifications page. Admin product sales analysis uses actual non-cancelled order-item quantities for rolling 7-, 30-, and 90-day totals, lifetime sold units, and the most recent purchase date. Sales pace is classified from total stock minus current stock (lifetime units sold), using configurable defaults: fast at 100+ units, moderate at 30–99, slow at 5–29, and rarely selling at 0–4. Threshold changes are stored in the administrator's browser.
 
 Prescription OCR runs locally on the API server; prescription files and extracted text are not sent to an external OCR service. The Docker image installs Tesseract automatically. For a non-Docker setup, install the Tesseract executable in addition to `requirements.txt`. OCR text is only a reading aid: an authorized pharmacist must inspect the original prescription, verify each selected catalog product, and explicitly confirm before recommendations are sent to the customer's Notifications page. Recommendations do not create an order or dispense medicine.
 
@@ -68,7 +68,7 @@ Frontend paths below are relative to `medikart\src`.
 | `GET /api/checkout/cart`, `POST /api/checkout/address`, `POST /api/checkout/orders` | `pages/Checkout/Checkout.js` via `api/checkoutApi.js`; cart checkout clears ordered cart rows, while Buy Now checks out the selected product without changing the saved cart |
 | `GET /api/checkout/config` | Checkout tax-rate and shipping configuration; the server recalculates totals and validates inventory |
 | `GET /api/payments/config`, `POST /api/payments/razorpay/order`, `POST /api/payments/razorpay/verify` | Checkout opens Razorpay Checkout and verifies captured payments server-side; `/api/payments/razorpay/webhook` handles provider events |
-| `GET/POST /api/orders/`, `GET /api/orders/{order_id}`, `PATCH /api/orders/{order_id}/cancel`, `GET /api/orders/{order_id}/track` | `api/ordersApi.js`; the Account page and tracking page load the signed-in user's orders |
+| `GET/POST /api/orders/`, `GET /api/orders/{order_id}`, `PATCH /api/orders/{order_id}/cancel`, `GET /api/orders/{order_id}/track` | `api/ordersApi.js`; tracking responses include booking, payment completion, latest delivery-status update, delivery, and cancellation timestamps; the page refreshes status every 30 seconds |
 | `GET/POST /api/cart`, `POST /api/cart/import`, `PUT/DELETE /api/cart/{id}` | `api/cartApi.js`; anonymous cart contents migrate idempotently after login |
 | `GET/POST /api/wishlist`, `POST /api/wishlist/import`, `DELETE /api/wishlist/{product_id}` | `api/wishlistApi.js`; anonymous wishlist contents migrate idempotently after login |
 | `GET/POST/DELETE /api/compare[/{product_id}]` | `api/compare.py`; signed-in users can compare up to four products |
@@ -82,7 +82,7 @@ Frontend paths below are relative to `medikart\src`.
 | `POST /api/uploads/products/{product_id}` | Admin-only JPEG/PNG/WebP upload; files are served under `/uploads` |
 | `GET/POST /api/returns`, admin `GET/PATCH /api/returns/admin[/{id}]` | Signed-in shoppers can request returns for delivered orders; administrators manage the request/refund status |
 | `GET /api/admin/orders`, `PATCH /api/admin/orders/{order_id}/status` | Admin order listing, filtering, and guarded status transitions |
-| `GET /api/admin/product-sales?window_days=30` | Admin product units sold and relative fast/normal/slow classification |
+| `GET /api/admin/product-sales?window_days=30` | Admin product sales totals for 7/30/90 days and lifetime, stock, last purchase, and lifetime-based classification |
 | `POST /api/admin/notifications` | Admin sends a persistent notification to one customer or all active customers |
 | `GET /api/admin/reports/sales`, `GET /api/admin/dashboard` | Admin sales summaries and dashboard metrics |
 | `POST /api/contact/messages`, admin `GET /api/admin/contact/messages` | `pages/Contact/Contact.js` |

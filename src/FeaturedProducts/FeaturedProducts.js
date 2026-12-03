@@ -1,27 +1,38 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./FeaturedProducts.css";
+import { getFeaturedProducts } from "../api/productApi";
 import { addProductToCart } from "../api/cartApi";
-import products from "../data/products";
 import {
-  getUniqueProductsByImage,
   getProductImage,
   handleProductImageError,
 } from "../utils/productImage";
 
-// These IDs are taken from the local product catalog. Keeping the sections
-// catalog-backed guarantees that the detail page, image, name and price match.
-const FEATURED_PRODUCT_IDS = [16, 150, 151, 157, 200, 201, 253, 300];
-const featuredCatalogProducts = getUniqueProductsByImage(
-  FEATURED_PRODUCT_IDS
-    .map((id) => products.find((product) => Number(product.id) === id))
-    .filter(Boolean)
-);
-
 function FeaturedProducts() {
   const [addedItems, setAddedItems] = useState({});
+  const [featuredProducts, setFeaturedProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getFeaturedProducts()
+      .then((items) => {
+        if (active) setFeaturedProducts(Array.isArray(items) ? items : []);
+      })
+      .catch(() => {
+        if (active) setError("Featured products could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleAddToCart = async (product) => {
     try {
@@ -41,7 +52,10 @@ function FeaturedProducts() {
           <p>Discover selected products from the MediKart catalog</p>
         </div>
         <div className="products-grid">
-          {featuredCatalogProducts.map((product) => (
+          {loading && <p role="status">Loading featured products...</p>}
+          {error && <p role="alert">{error}</p>}
+          {!loading && !error && featuredProducts.length === 0 && <p>No featured products available.</p>}
+          {featuredProducts.map((product) => (
             <div className="product-card" key={product.id}>
               <img
                 src={getProductImage(product.image, product.name, product.category)}
@@ -52,7 +66,7 @@ function FeaturedProducts() {
               />
               <div className="product-info">
                 <h3>{product.name}</h3>
-                <p className="price">₹{Number(product.price || 0).toLocaleString("en-IN")}</p>
+                <p className="price">₹{Number(product.discount_price ?? product.price ?? 0).toLocaleString("en-IN")}</p>
                 <p className="rating">⭐ {product.rating || "4.5"}</p>
                 <div className="button-group">
                   <Link to={`/product/${product.id}`} className="view-btn">View Details</Link>

@@ -1,13 +1,13 @@
 from datetime import datetime, timedelta
-from math import ceil
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin
+from app.core.security import hash_password, verify_password
 from app.database.database import get_db
 from app.models.category import Category
 from app.models.payment import Payment
@@ -19,6 +19,7 @@ from app.models.product import Product
 from app.models.user import User
 from app.models.delivery import Delivery
 from app.services.otp import send_email_otp
+from app.schemas.users import AdminPasswordChange
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
 
@@ -36,6 +37,23 @@ class AdminMessageCreate(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     user_id: int | None = Field(default=None, ge=1)
     broadcast: bool = False
+
+
+@router.post("/change-password")
+def change_admin_password(
+    data: AdminPasswordChange,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(data.current_password, current_admin.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+
+    current_admin.hashed_password = hash_password(data.new_password)
+    db.commit()
+    return {"message": "Administrator password updated successfully."}
 
 
 def serialize_password_reset_request(reset_request: PasswordResetRequest):
@@ -295,25 +313,44 @@ def list_product_sales(
     current_admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
+    now = datetime.utcnow()
+    cutoff_7d = now - timedelta(days=7)
+    cutoff_30d = now - timedelta(days=30)
+    cutoff_90d = now - timedelta(days=90)
     cutoff = datetime.utcnow() - timedelta(days=window_days)
     sales = (
         db.query(
             OrderItem.product_id,
-            func.sum(OrderItem.quantity).label("units_sold"),
-            func.count(func.distinct(Order.id)).label("order_count"),
+            func.sum(
+                case((Order.created_at >= cutoff_7d, OrderItem.quantity), else_=0)
+            ).label("units_sold_7d"),
+            func.sum(
+                case((Order.created_at >= cutoff_30d, OrderItem.quantity), else_=0)
+            ).label("units_sold_30d"),
+            func.sum(
+                case((Order.created_at >= cutoff_90d, OrderItem.quantity), else_=0)
+            ).label("units_sold_90d"),
+            func.count(
+                func.distinct(
+                    case((Order.created_at >= cutoff, Order.id), else_=None)
+                )
+            ).label("order_count"),
+            func.sum(OrderItem.quantity).label("lifetime_units_sold"),
+            func.max(Order.created_at).label("last_purchase_date"),
         )
         .join(Order, OrderItem.order_id == Order.id)
-        .filter(
-            Order.created_at >= cutoff,
-            Order.status != "Cancelled",
-        )
+        .filter(func.lower(Order.status) != "cancelled")
         .group_by(OrderItem.product_id)
         .all()
     )
     sold_by_product = {
         int(row.product_id): {
-            "units_sold": int(row.units_sold or 0),
+            "units_sold_7d": int(row.units_sold_7d or 0),
+            "units_sold_30d": int(row.units_sold_30d or 0),
+            "units_sold_90d": int(row.units_sold_90d or 0),
             "order_count": int(row.order_count or 0),
+            "lifetime_units_sold": int(row.lifetime_units_sold or 0),
+            "last_purchase_date": row.last_purchase_date,
         }
         for row in sales
     }
@@ -321,35 +358,45 @@ def list_product_sales(
     ranked = []
     for product in products:
         counts = sold_by_product.get(
-            product.id, {"units_sold": 0, "order_count": 0}
+            product.id,
+            {
+                "units_sold_7d": 0,
+                "units_sold_30d": 0,
+                "units_sold_90d": 0,
+                "order_count": 0,
+                "lifetime_units_sold": 0,
+                "last_purchase_date": None,
+            },
         )
+        lifetime_sold = counts["lifetime_units_sold"]
+        current_stock = int(product.stock or 0)
         ranked.append({
             "id": product.id,
             "name": product.name,
+            "price": product.discount_price if product.discount_price is not None else product.price,
             "image": product.image,
             "category": product.category.name if product.category else None,
-            "units_sold": counts["units_sold"],
+            "units_sold": counts["units_sold_30d"],
+            "units_sold_7d": counts["units_sold_7d"],
+            "units_sold_30d": counts["units_sold_30d"],
+            "units_sold_90d": counts["units_sold_90d"],
             "order_count": counts["order_count"],
+            "lifetime_units_sold": lifetime_sold,
+            "stock": current_stock,
+            "total_stock": current_stock + lifetime_sold,
+            "last_purchase_date": counts["last_purchase_date"],
         })
 
-    positive = sorted(
-        (item for item in ranked if item["units_sold"] > 0),
-        key=lambda item: (-item["units_sold"], item["name"].casefold(), item["id"]),
-    )
-    fast_count = ceil(len(positive) * 0.25)
-    slow_count = ceil(len(positive) * 0.25)
-    for index, item in enumerate(positive):
-        if index < fast_count:
+    for item in ranked:
+        units_sold = item["total_stock"] - item["stock"]
+        if units_sold >= 100:
             item["sales_speed"] = "Fast sale"
-        elif index >= len(positive) - slow_count:
+        elif units_sold >= 30:
+            item["sales_speed"] = "Moderate sale"
+        elif units_sold >= 5:
             item["sales_speed"] = "Slow sale"
         else:
-            item["sales_speed"] = "Normal sale"
-
-    positive_ids = {item["id"] for item in positive}
-    for item in ranked:
-        if item["id"] not in positive_ids:
-            item["sales_speed"] = "Slow sale"
+            item["sales_speed"] = "Rarely selling"
 
     return {
         "window_days": window_days,

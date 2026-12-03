@@ -1,0 +1,175 @@
+.admin-profile {
+  display: grid;
+  gap: 18px;
+}
+
+.admin-profile-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  gap: 18px;
+  padding: 22px;
+}
+
+.admin-profile-form .admin-field {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  color: #34445c;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.admin-profile-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #d6deea;
+  border-radius: 8px;
+  color: #172b4d;
+  background: #fff;
+  font: inherit;
+  font-weight: 400;
+}
+
+.admin-profile-form input:focus {
+  border-color: #1769d2;
+  outline: 2px solid rgb(23 105 210 / 16%);
+}
+
+.admin-profile-form .admin-field small {
+  color: #718198;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.admin-profile-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.admin-profile-role {
+  padding: 7px 11px;
+  border-radius: 999px;
+  background: #eaf2ff;
+  color: #1761b3;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.admin-profile-photo {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 16px;
+  padding: 20px 22px 0;
+}
+
+.admin-profile-photo-preview {
+  width: 76px;
+  height: 76px;
+  flex: 0 0 76px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid #d6deea;
+  box-shadow: 0 0 0 4px #f4f7fb;
+  border-radius: 50%;
+  background: #eaf2ff;
+  color: #1761b3;
+  font-size: 28px;
+  font-weight: 750;
+}
+
+.admin-profile-photo-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+}
+
+.admin-profile-photo-copy {
+  display: grid;
+  gap: 5px;
+  color: #34445c;
+  font-size: 13px;
+}
+
+.admin-profile-photo-copy small {
+  color: #718198;
+  font-size: 11px;
+}
+
+.admin-profile-photo-button {
+  position: relative;
+  margin-left: auto;
+  overflow: hidden;
+}
+
+.admin-profile-photo-button input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.admin-profile-photo-button input:disabled {
+  cursor: wait;
+}
+
+.admin-profile-security-note {
+  padding: 18px 20px;
+  border: 1px solid #dbe5f1;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #34445c;
+  font-size: 12px;
+}
+
+.admin-profile-security-note p {
+  margin: 6px 0 0;
+  color: #66758b;
+  line-height: 1.6;
+}
+
+.admin-profile-security-note span {
+  color: #1761b3;
+  font-weight: 700;
+}
+
+@media (max-width: 700px) {
+  .admin-profile-form {
+    grid-template-columns: 1fr;
+    padding: 16px;
+  }
+
+  .admin-profile-photo {
+    padding: 16px 16px 0;
+  }
+}
+
+@media (max-width: 430px) {
+  .admin-profile-photo {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .admin-profile-photo-copy {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+
+  .admin-profile-photo-button {
+    margin-left: 0;
+  }
+
+  .admin-profile-form-actions .admin-primary-btn {
+    width: 100%;
+  }
+}

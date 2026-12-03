@@ -23,6 +23,63 @@ IMAGE_SIGNATURES = {
         lambda data: data.startswith(b"RIFF") and data[8:12] == b"WEBP",
     ),
 }
+MAX_PROFILE_IMAGE_SIZE = 5 * 1024 * 1024
+
+
+@router.post("/admin/profile-image", status_code=status.HTTP_201_CREATED)
+async def upload_admin_profile_image(
+    file: UploadFile = File(...),
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    signature = IMAGE_SIGNATURES.get(file.content_type or "")
+    if signature is None:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Upload a JPEG, PNG, or WebP profile photo.",
+        )
+
+    content = await file.read(MAX_PROFILE_IMAGE_SIZE + 1)
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The uploaded profile photo is empty.",
+        )
+    if len(content) > MAX_PROFILE_IMAGE_SIZE:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Profile photos must be 5 MB or smaller.",
+        )
+
+    extension, matches_signature = signature
+    if not matches_signature(content):
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="The uploaded file content does not match its image type.",
+        )
+
+    profile_directory = settings.UPLOAD_DIR / "admin" / "profiles"
+    profile_directory.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid4().hex}{extension}"
+    file_path = profile_directory / filename
+    image_url = f"/uploads/admin/profiles/{filename}"
+    previous_image = current_admin.profile_image
+    file_path.write_bytes(content)
+    current_admin.profile_image = image_url
+
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        file_path.unlink(missing_ok=True)
+        raise
+
+    if previous_image and previous_image.startswith("/uploads/admin/profiles/"):
+        previous_path = (settings.UPLOAD_DIR / previous_image.removeprefix("/uploads/")).resolve()
+        if previous_path.parent == profile_directory.resolve() and previous_path != file_path.resolve():
+            previous_path.unlink(missing_ok=True)
+
+    return {"profile_image": image_url}
 
 
 @router.post(

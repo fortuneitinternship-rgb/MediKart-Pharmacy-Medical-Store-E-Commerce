@@ -1,25 +1,37 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import "./TrendingProducts.css";
+import { getTrendingProducts } from "../api/productApi";
 import { addProductToCart } from "../api/cartApi";
-import products from "../data/products";
 import {
-  getUniqueProductsByImage,
   getProductImage,
   handleProductImageError,
 } from "../utils/productImage";
 
-// Exactly four real catalog entries; each links to its own matching detail page.
-const TRENDING_PRODUCT_IDS = [350, 354, 144, 148];
-const trendingCatalogProducts = getUniqueProductsByImage(
-  TRENDING_PRODUCT_IDS
-    .map((id) => products.find((product) => Number(product.id) === id))
-    .filter(Boolean)
-).slice(0, 4);
-
 function TrendingProducts() {
   const [addedItems, setAddedItems] = useState({});
+  const [trendingProducts, setTrendingProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getTrendingProducts()
+      .then((items) => {
+        if (active) setTrendingProducts(Array.isArray(items) ? items : []);
+      })
+      .catch(() => {
+        if (active) setError("Trending products could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleAddToCart = async (product) => {
     try {
@@ -39,7 +51,10 @@ function TrendingProducts() {
           <p>Explore popular products from the MediKart catalog</p>
         </div>
         <div className="trending-grid">
-          {trendingCatalogProducts.map((product) => (
+          {loading && <p role="status">Loading trending products...</p>}
+          {error && <p role="alert">{error}</p>}
+          {!loading && !error && trendingProducts.length === 0 && <p>No trending products available.</p>}
+          {trendingProducts.map((product) => (
             <div className="product-card" key={product.id}>
               <img
                 src={getProductImage(product.image, product.name, product.category)}
@@ -50,7 +65,7 @@ function TrendingProducts() {
               />
               <div className="product-info">
                 <h3>{product.name}</h3>
-                <p className="price"><strong>₹{Number(product.price || 0).toLocaleString("en-IN")}</strong></p>
+                <p className="price"><strong>₹{Number(product.discount_price ?? product.price ?? 0).toLocaleString("en-IN")}</strong></p>
                 <p className="rating">⭐ {product.rating || "4.5"}</p>
                 <div className="button-group">
                   <Link to={`/product/${product.id}`} className="view-btn">View Details</Link>

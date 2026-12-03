@@ -4,7 +4,7 @@ import json
 import os
 import tempfile
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -130,6 +130,90 @@ def test_get_profile_returns_safe_fields_only(client, users):
     }
     assert "hashed_password" not in response.json()
     assert response.json()["full_name"] == "First User"
+
+
+def test_admin_can_change_password_only_after_current_password_check(
+    client, users
+):
+    from app.core.security import hash_password, verify_password
+
+    with SessionLocal() as db:
+        admin = db.get(User, users["second_id"])
+        admin.is_admin = True
+        admin.hashed_password = hash_password("current-secure-password")
+        db.commit()
+
+    headers = auth(
+        create_access_token({"sub": str(users["second_id"])})
+    )
+    wrong_current_password = client.post(
+        "/api/admin/change-password",
+        headers=headers,
+        json={
+            "current_password": "incorrect-password",
+            "new_password": "new-secure-password",
+            "confirm_password": "new-secure-password",
+        },
+    )
+    assert wrong_current_password.status_code == 400
+
+    changed = client.post(
+        "/api/admin/change-password",
+        headers=headers,
+        json={
+            "current_password": "current-secure-password",
+            "new_password": "new-secure-password",
+            "confirm_password": "new-secure-password",
+        },
+    )
+    assert changed.status_code == 200
+    with SessionLocal() as db:
+        admin = db.get(User, users["second_id"])
+        assert verify_password("new-secure-password", admin.hashed_password)
+
+    mismatch = client.post(
+        "/api/admin/change-password",
+        headers=headers,
+        json={
+            "current_password": "new-secure-password",
+            "new_password": "another-secure-password",
+            "confirm_password": "different-secure-password",
+        },
+    )
+    assert mismatch.status_code == 422
+
+
+def test_admin_can_upload_profile_photo(client, users, monkeypatch, tmp_path):
+    with SessionLocal() as db:
+        db.get(User, users["second_id"]).is_admin = True
+        db.commit()
+
+    from app.api.routers import uploads as uploads_router
+
+    monkeypatch.setattr(uploads_router.settings, "UPLOAD_DIR", tmp_path)
+    headers = auth(
+        create_access_token({"sub": str(users["second_id"])})
+    )
+    response = client.post(
+        "/api/uploads/admin/profile-image",
+        headers=headers,
+        files={"file": ("profile.png", b"\x89PNG\r\n\x1a\nprofile-image", "image/png")},
+    )
+
+    assert response.status_code == 201
+    image_path = response.json()["profile_image"]
+    assert image_path.startswith("/uploads/admin/profiles/")
+    stored_file = tmp_path / image_path.removeprefix("/uploads/")
+    assert stored_file.read_bytes() == b"\x89PNG\r\n\x1a\nprofile-image"
+    with SessionLocal() as db:
+        assert db.get(User, users["second_id"]).profile_image == image_path
+
+    customer_response = client.post(
+        "/api/uploads/admin/profile-image",
+        headers=auth(users["first_token"]),
+        files={"file": ("profile.png", b"\x89PNG\r\n\x1a\nprofile-image", "image/png")},
+    )
+    assert customer_response.status_code == 403
 
 
 def test_missing_user_returns_404(client, users):
@@ -2203,33 +2287,38 @@ def test_admin_customer_messages_and_product_sales_pace(client, users):
         db.flush()
         products = [
             Product(name=f"Sales Pace Product {index}", category=category, price=10, stock=10)
-            for index in range(4)
+            for index in range(5)
         ]
         db.add_all(products)
         db.flush()
-        order = Order(
-            order_id="MK-SALES-PACE-001",
-            user_id=users["first_id"],
-            customer_name="First User",
-            phone="4155550100",
-            address="123 Test Street",
-            city="Oakland",
-            state="CA",
-            pincode="94601",
-            payment_method="COD",
-            delivery_type="normal",
-            delivery_distance="short",
-            total_amount=150,
-            status="Delivered",
-            created_at=datetime.utcnow(),
-        )
-        db.add(order)
-        db.flush()
-        db.add_all([
-            OrderItem(order_id=order.id, product_id=products[0].id, product_name=products[0].name, quantity=9, price=10, total=90),
-            OrderItem(order_id=order.id, product_id=products[1].id, product_name=products[1].name, quantity=5, price=10, total=50),
-            OrderItem(order_id=order.id, product_id=products[2].id, product_name=products[2].name, quantity=1, price=10, total=10),
-        ])
+        for product_index, units_sold in enumerate((100, 30, 5, 1)):
+            order = Order(
+                order_id=f"MK-SALES-PACE-{product_index}",
+                user_id=users["first_id"],
+                customer_name="First User",
+                phone="4155550100",
+                address="123 Test Street",
+                city="Oakland",
+                state="CA",
+                pincode="94601",
+                payment_method="COD",
+                delivery_type="normal",
+                delivery_distance="short",
+                total_amount=units_sold * 10,
+                status="Delivered",
+                created_at=datetime.utcnow(),
+            )
+            db.add(order)
+            db.flush()
+            db.add(OrderItem(
+                order_id=order.id,
+                product_id=products[product_index].id,
+                product_name=products[product_index].name,
+                quantity=units_sold,
+                price=10,
+                total=units_sold * 10,
+            ))
+        product_ids = [product.id for product in products]
         db.commit()
 
     admin_headers = auth(create_access_token({"sub": str(users["second_id"])}))
@@ -2274,9 +2363,87 @@ def test_admin_customer_messages_and_product_sales_pace(client, users):
     assert sales.status_code == 200
     by_name = {item["name"]: item for item in sales.json()["products"]}
     assert by_name["Sales Pace Product 0"]["sales_speed"] == "Fast sale"
-    assert by_name["Sales Pace Product 1"]["sales_speed"] == "Normal sale"
+    assert by_name["Sales Pace Product 0"]["units_sold"] == 100
+    assert by_name["Sales Pace Product 1"]["sales_speed"] == "Moderate sale"
+    assert by_name["Sales Pace Product 1"]["units_sold"] == 30
     assert by_name["Sales Pace Product 2"]["sales_speed"] == "Slow sale"
-    assert by_name["Sales Pace Product 3"]["sales_speed"] == "Slow sale"
+    assert by_name["Sales Pace Product 2"]["units_sold"] == 5
+    assert by_name["Sales Pace Product 3"]["sales_speed"] == "Rarely selling"
+    assert by_name["Sales Pace Product 3"]["units_sold"] == 1
+    assert by_name["Sales Pace Product 4"]["sales_speed"] == "Rarely selling"
+    assert by_name["Sales Pace Product 4"]["units_sold"] == 0
+
+    with SessionLocal() as db:
+        old_order = Order(
+            order_id="MK-SALES-PACE-OLDER-ORDER",
+            user_id=users["first_id"],
+            customer_name="First User",
+            phone="4155550100",
+            address="123 Test Street",
+            city="Oakland",
+            state="CA",
+            pincode="94601",
+            payment_method="COD",
+            delivery_type="normal",
+            delivery_distance="short",
+            total_amount=200,
+            status="Delivered",
+            created_at=datetime.utcnow() - timedelta(days=31),
+        )
+        db.add(old_order)
+        db.flush()
+        db.add(OrderItem(
+            order_id=old_order.id,
+            product_id=product_ids[4],
+            product_name="Sales Pace Product 4",
+            quantity=20,
+            price=10,
+            total=200,
+        ))
+        order = Order(
+            order_id="MK-SALES-PACE-NEW-ORDER",
+            user_id=users["first_id"],
+            customer_name="First User",
+            phone="4155550100",
+            address="123 Test Street",
+            city="Oakland",
+            state="CA",
+            pincode="94601",
+            payment_method="COD",
+            delivery_type="normal",
+            delivery_distance="short",
+            total_amount=900,
+            status="Order Confirmed",
+            created_at=datetime.utcnow(),
+        )
+        db.add(order)
+        db.flush()
+        db.add(OrderItem(
+            order_id=order.id,
+            product_id=product_ids[4],
+            product_name="Sales Pace Product 4",
+            quantity=90,
+            price=10,
+            total=900,
+        ))
+        db.commit()
+
+    updated_sales = client.get("/api/admin/product-sales", headers=admin_headers)
+    assert updated_sales.status_code == 200
+    updated_by_name = {
+        item["name"]: item for item in updated_sales.json()["products"]
+    }
+    assert updated_by_name["Sales Pace Product 4"]["units_sold"] == 90
+    assert updated_by_name["Sales Pace Product 4"]["units_sold_7d"] == 90
+    assert updated_by_name["Sales Pace Product 4"]["units_sold_30d"] == 90
+    assert updated_by_name["Sales Pace Product 4"]["units_sold_90d"] == 110
+    assert updated_by_name["Sales Pace Product 4"]["order_count"] == 1
+    assert updated_by_name["Sales Pace Product 4"]["last_purchase_date"] is not None
+    assert updated_by_name["Sales Pace Product 4"]["lifetime_units_sold"] == 110
+    assert updated_by_name["Sales Pace Product 4"]["stock"] == 10
+    assert updated_by_name["Sales Pace Product 4"]["total_stock"] == 120
+    assert updated_by_name["Sales Pace Product 4"]["total_stock"] - updated_by_name["Sales Pace Product 4"]["stock"] == updated_by_name["Sales Pace Product 4"]["lifetime_units_sold"]
+    assert updated_by_name["Sales Pace Product 4"]["sales_speed"] == "Fast sale"
 
 
 def test_admin_can_review_prescription_and_send_recommendations(client, users):

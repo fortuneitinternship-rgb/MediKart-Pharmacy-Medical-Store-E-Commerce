@@ -276,6 +276,18 @@
     font-size: 14px;
 }
 
+.basic-info small {
+    grid-column: 2;
+    color: #555;
+    font-size: 12px;
+}
+
+.tracking-refresh-status {
+    margin-top: 8px !important;
+    color: #14532d !important;
+    font-size: 13px;
+}
+
 /* SECTION */
 
 .details-section {
@@ -301,6 +313,56 @@
     margin: 0;
 
     font-size: 19px;
+}
+
+.order-activity {
+    display: grid;
+    gap: 0;
+    list-style: none;
+    margin: 0;
+    padding: 20px;
+}
+
+.order-activity-event {
+    position: relative;
+    display: grid;
+    grid-template-columns: 18px 1fr;
+    gap: 12px;
+    padding-bottom: 22px;
+}
+
+.order-activity-event:not(:last-child)::before {
+    position: absolute;
+    top: 14px;
+    bottom: 0;
+    left: 6px;
+    width: 2px;
+    background: #d7e5dc;
+    content: "";
+}
+
+.order-activity-marker {
+    z-index: 1;
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+    border: 3px solid #14532d;
+    border-radius: 50%;
+    background: #fff;
+}
+
+.order-activity-event strong {
+    color: #222;
+}
+
+.order-activity-event p {
+    margin: 4px 0;
+    color: #555;
+}
+
+.order-activity-event time {
+    color: #777;
+    font-size: 13px;
 }
 
 /* TRACKING */
