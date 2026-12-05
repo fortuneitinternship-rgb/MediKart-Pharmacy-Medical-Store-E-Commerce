@@ -24,3 +24,6 @@ from app.models.shopping_list_import import ShoppingListImport
 from app.models.blog_post import BlogPost
 from app.models.job_listing import JobListing
 from app.models.delivery_partner import DeliveryPartner
+from app.models.delivery import Delivery  # noqa: F401
+from app.models.delivery_notification import DeliveryNotification  # noqa: F401
+from app.models.vendor_order import VendorOrder  # noqa: F401

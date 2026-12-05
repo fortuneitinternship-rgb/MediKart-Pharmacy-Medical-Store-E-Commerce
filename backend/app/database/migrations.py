@@ -225,3 +225,23 @@ def sync_missing_columns(engine: Engine) -> list[str]:
                 connection.execute(text(statement))
                 added.append(f"{table.name}.{column.name}")
     return added
+
+
+def upgrade_fulfilment_statuses(engine: Engine) -> None:
+    """
+    Rename legacy order/delivery status labels to the current workflow labels
+    (e.g. "Pending" -> "Order Placed", "Processing" -> "Packed"). Idempotent:
+    once no legacy labels remain, nothing is changed.
+    """
+    from app.services.fulfilment import LEGACY_STATUS_MAP
+
+    inspector = inspect(engine)
+    with engine.begin() as connection:
+        for table in ("orders", "deliveries"):
+            if not inspector.has_table(table):
+                continue
+            for old_label, new_label in LEGACY_STATUS_MAP.items():
+                connection.execute(
+                    text(f"UPDATE {table} SET status = :new_label WHERE status = :old_label"),
+                    {"new_label": new_label, "old_label": old_label},
+                )

@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_customer, get_current_user
 from app.core.config import settings
 from app.database.database import get_db
 from app.models.address import Address
@@ -250,7 +250,7 @@ def save_checkout_address(
 def create_checkout_order(
     payload: CheckoutOrderRequest,
     db: Session = Depends(get_db),
-    current_user=Depends(get_current_user),
+    current_user=Depends(get_current_customer),
 ):
     # Combine duplicate product IDs to prevent duplicate lines.
     quantities = {}
@@ -389,7 +389,7 @@ def create_checkout_order(
         tax_amount=float(tax_amount),
         platform_fee=0,
         total_amount=float(total),
-        status="Order Confirmed",
+        status="Order Placed",
         stock_reserved=True,
         payment_status="Pending",
     )
@@ -415,7 +415,7 @@ def create_checkout_order(
                     if part
                 ),
                 tracking_id=tracking_id,
-                status="Pending",
+                status="Order Placed",
             )
         )
 

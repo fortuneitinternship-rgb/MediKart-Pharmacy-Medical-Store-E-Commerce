@@ -1,55 +1,23 @@
-
-from datetime import datetime
 from sqlalchemy.orm import Session
+
 from app.models.delivery import Delivery
 from app.models.order import Order
+from app.services.fulfilment import (
+    FULFILMENT_STATUSES,
+    ORDER_PLACED,
+    FulfilmentError,
+    change_status,
+    ensure_delivery,
+)
 from app.services.identifiers import generate_unique_tracking_id
 
 
-DELIVERY_STATUSES = [
-    "Pending",
-    "Confirmed",
-    "Packed",
-    "Shipped",
-    "Out for Delivery",
-    "Delivered",
-    "Failed",
-    "Returned",
-    "Cancelled",
-]
-
-DELIVERY_STATUS_TRANSITIONS = {
-    "Pending": {"Confirmed", "Failed", "Cancelled"},
-    "Confirmed": {"Packed", "Failed", "Cancelled"},
-    "Packed": {"Shipped", "Failed", "Cancelled"},
-    "Shipped": {"Out for Delivery", "Failed", "Cancelled"},
-    "Out for Delivery": {"Delivered", "Failed", "Cancelled"},
-    "Delivered": set(),
-    "Failed": {"Returned", "Cancelled"},
-    "Returned": set(),
-    "Cancelled": set(),
-}
-
-ORDER_STATUS_BY_DELIVERY_STATUS = {
-    "Confirmed": "Order Confirmed",
-    "Packed": "Processing",
-    "Shipped": "Shipped",
-    "Out for Delivery": "Shipped",
-    "Delivered": "Delivered",
-    "Cancelled": "Cancelled",
-}
-
-DELIVERY_STATUS_BY_ORDER_STATUS = {
-    "Pending": "Pending",
-    "Order Confirmed": "Confirmed",
-    "Processing": "Packed",
-    "Shipped": "Shipped",
-    "Delivered": "Delivered",
-    "Cancelled": "Cancelled",
-}
+# Kept as a name for the routes and tests that import it.
+DELIVERY_STATUSES = FULFILMENT_STATUSES
 
 
 def backfill_missing_deliveries(db: Session) -> int:
+    """Create a delivery record for every order that does not have one yet."""
     orders = (
         db.query(Order)
         .outerjoin(Delivery, Delivery.order_id == Order.id)
@@ -57,28 +25,7 @@ def backfill_missing_deliveries(db: Session) -> int:
         .all()
     )
     for order in orders:
-        address = ", ".join(
-            part
-            for part in (
-                order.address,
-                order.city,
-                order.state,
-                order.pincode,
-            )
-            if part
-        )
-        db.add(
-            Delivery(
-                order_id=order.id,
-                customer_name=order.customer_name,
-                customer_phone=order.phone,
-                delivery_address=address,
-                tracking_id=generate_unique_tracking_id(db),
-                status=DELIVERY_STATUS_BY_ORDER_STATUS.get(
-                    order.status, "Pending"
-                ),
-            )
-        )
+        ensure_delivery(db, order)
     if orders:
         db.commit()
     return len(orders)
@@ -88,7 +35,7 @@ def create_delivery(db: Session, data):
     delivery = Delivery(
         **data.model_dump(),
         tracking_id=generate_unique_tracking_id(db),
-        status="Pending"
+        status=ORDER_PLACED,
     )
 
     db.add(delivery)
@@ -99,6 +46,7 @@ def create_delivery(db: Session, data):
 
 
 def update_delivery(db: Session, delivery_id: int, data):
+    """Admin update. Status changes go through the shared fulfilment rules."""
     delivery = db.query(Delivery).filter(
         Delivery.id == delivery_id
     ).first()
@@ -107,30 +55,17 @@ def update_delivery(db: Session, delivery_id: int, data):
         return None
 
     updates = data.model_dump(exclude_unset=True)
+    new_status = updates.pop("status", None)
 
-    if "status" in updates:
-        if updates["status"] not in DELIVERY_STATUSES:
-            raise ValueError("Invalid delivery status")
-        if (
-            updates["status"] != delivery.status
-            and updates["status"]
-            not in DELIVERY_STATUS_TRANSITIONS.get(delivery.status, set())
-        ):
-            raise ValueError(
-                f"Cannot move a delivery from {delivery.status} "
-                f"to {updates['status']}."
-            )
-
-        if updates["status"] == "Delivered":
-            delivery.delivered_at = datetime.utcnow()
-
-        order_status = ORDER_STATUS_BY_DELIVERY_STATUS.get(updates["status"])
-        if order_status:
-            order = db.query(Order).filter(
-                Order.id == delivery.order_id
-            ).first()
-            if order and order.status not in {"Cancelled", "Delivered"}:
-                order.status = order_status
+    if new_status is not None:
+        order = db.query(Order).filter(Order.id == delivery.order_id).first()
+        if order is None:
+            raise FulfilmentError(404, "Order for this delivery no longer exists.")
+        try:
+            change_status(db, order, delivery, new_status, actor="admin")
+        except FulfilmentError:
+            db.rollback()
+            raise
 
     for key, value in updates.items():
         setattr(delivery, key, value)

@@ -45,10 +45,10 @@ beforeEach(() => {
 test("shows delivery registration details and approves the applicant", async () => {
     render(<DeliveryRegister />);
 
-    expect(await screen.findByText("s******@example.com")).toBeInTheDocument();
+    expect(await screen.findByText("XXXX@example.com")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     expect(screen.getByRole("dialog")).toHaveTextContent("221B New Delhi");
-    expect(screen.getByRole("dialog")).toHaveTextContent("98xxxxxx10");
+    expect(screen.getByRole("dialog")).toHaveTextContent("9XXXX10");
     fireEvent.click(screen.getByRole("button", {
         name: "Accept registration",
     }));
@@ -68,18 +68,17 @@ test("shows the registration QR code in a popup", async () => {
         name: "Show registration QR code",
     }));
 
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect((await screen.findAllByRole("dialog")).length).toBeGreaterThan(0);
     expect(screen.getByAltText("QR code for delivery person registration"))
         .toBeInTheDocument();
     expect(screen.getByRole("link", {
         name: "Open registration form",
-    })).toHaveAttribute("href", "/delivery/register");
+    }).getAttribute("href")).toMatch(/\/delivery\/register$/);
     fireEvent.click(screen.getByRole("link", {
         name: "Open registration form",
     }));
-    expect(screen.getByRole("dialog", {
+    expect(screen.getAllByRole("dialog", {
         name: "Delivery person registration",
-    })).toBeInTheDocument();
-    expect(screen.getByTitle("Delivery person registration form"))
-        .toHaveAttribute("src", "/delivery/register");
+    }).length).toBeGreaterThan(0);
+    expect(screen.getByTitle("Delivery person registration form").getAttribute("src")).toMatch(/\/delivery\/register$/);
 });

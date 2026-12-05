@@ -18,6 +18,7 @@ from app.models.password_reset_request import PasswordResetRequest
 from app.models.product import Product
 from app.models.user import User
 from app.models.delivery import Delivery
+from app.services.fulfilment import FulfilmentError, change_status, ensure_delivery
 from app.services.otp import send_email_otp
 from app.schemas.users import AdminPasswordChange
 
@@ -25,7 +26,7 @@ router = APIRouter(prefix="/api/admin", tags=["Admin"])
 
 
 class AdminOrderStatusUpdate(BaseModel):
-    status: Literal["Processing", "Shipped", "Delivered", "Cancelled"]
+    status: str = Field(min_length=1, max_length=50)
 
 
 class AdminUserStatusUpdate(BaseModel):
@@ -474,62 +475,22 @@ def update_admin_order_status(
     current_admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    order = db.query(Order).filter(Order.order_id == order_id).first()
+    """Admin moves an order along the shared fulfilment workflow."""
+    order = db.query(Order).filter(Order.order_id == order_id).with_for_update().first()
     if order is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Order not found.",
         )
 
-    allowed_transitions = {
-        "Order Confirmed": {"Processing", "Cancelled"},
-        "Pending": {"Processing", "Cancelled"},
-        "Processing": {"Shipped", "Cancelled"},
-        "Shipped": {"Delivered"},
-        "Delivered": set(),
-        "Cancelled": set(),
-    }
-    if (
-        payload.status != order.status
-        and payload.status not in allowed_transitions.get(order.status, set())
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Cannot move an order from {order.status} to {payload.status}.",
-        )
+    delivery = ensure_delivery(db, order)
+    try:
+        change_status(db, order, delivery, payload.status, actor="admin")
+        db.commit()
+    except FulfilmentError as error:
+        db.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.detail)
 
-    was_cancelled = order.status == "Cancelled"
-    order.status = payload.status
-    delivery_status = {
-        "Order Confirmed": "Confirmed",
-        "Pending": "Pending",
-        "Processing": "Packed",
-        "Shipped": "Shipped",
-        "Delivered": "Delivered",
-        "Cancelled": "Cancelled",
-    }.get(payload.status)
-    if delivery_status:
-        delivery = db.query(Delivery).filter(
-            Delivery.order_id == order.id
-        ).first()
-        if delivery:
-            delivery.status = delivery_status
-            if delivery_status == "Delivered":
-                delivery.delivered_at = func.now()
-
-    if payload.status == "Cancelled" and not was_cancelled and order.stock_reserved:
-        items = db.query(OrderItem).filter(OrderItem.order_id == order.id).all()
-        for item in items:
-            product = (
-                db.query(Product)
-                .filter(Product.id == item.product_id)
-                .with_for_update()
-                .first()
-            )
-            if product is not None:
-                product.stock += item.quantity
-        order.stock_reserved = False
-    db.commit()
     db.refresh(order)
     return serialize_admin_order(db, order)
 

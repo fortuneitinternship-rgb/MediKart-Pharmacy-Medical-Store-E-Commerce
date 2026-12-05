@@ -8,13 +8,25 @@ export const deliveryApi = {
         return response.data;
     },
 
-    getStats: async () => {
-        const response = await api.get("/api/admin/deliveries/stats");
+    getPartners: async (status = "all") => {
+        const response = await api.get("/api/admin/deliveries/partners", { params: { status } });
         return response.data;
     },
 
-    getAgents: async () => {
-        const response = await api.get("/api/admin/deliveries/agents");
+    getAvailablePartners: async () => {
+        const response = await api.get("/api/admin/deliveries/partners/available");
+        return response.data;
+    },
+
+    assignPartner: async (deliveryId, deliveryPartnerId) => {
+        const response = await api.post(`/api/admin/deliveries/${deliveryId}/assign`, {
+            delivery_partner_id: Number(deliveryPartnerId),
+        });
+        return response.data;
+    },
+
+    getStats: async () => {
+        const response = await api.get("/api/admin/deliveries/stats");
         return response.data;
     },
 
@@ -46,33 +58,13 @@ export const deliveryApi = {
         return response.data;
     },
 
-    createAgent: async (data) => {
-        const response = await api.post("/api/admin/deliveries/agents", data);
-        return response.data;
-    },
-
-    sendOTP: async (id) => {
-        const response = await api.post(`/api/admin/deliveries/${id}/send-otp`);
-        return response.data;
-    },
-
     getById: async (id) => {
         const response = await api.get(`/api/admin/deliveries/${id}`);
         return response.data;
     },
 
-    create: async (data) => {
-        const response = await api.post("/api/admin/deliveries/", data);
-        return response.data;
-    },
-
     update: async (id, data) => {
         const response = await api.patch(`/api/admin/deliveries/${id}`, data);
-        return response.data;
-    },
-
-    delete: async (id) => {
-        const response = await api.delete(`/api/admin/deliveries/${id}`);
         return response.data;
     },
 };

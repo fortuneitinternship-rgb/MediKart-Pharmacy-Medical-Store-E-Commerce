@@ -164,7 +164,7 @@ def test_checkout_saves_order_payment_and_returns_full_order(client, user_token)
     assert response.status_code == 201
     order = response.json()["order"]
     assert order["created_at"] is not None
-    assert order["status"] == "Order Confirmed"
+    assert order["status"] == "Order Placed"
     assert order["items"][0]["product_name"] == "Knee Support"
     assert order["items"][0]["quantity"] == 2
     assert order["items"][0]["image"] == "/catalog/healthcare/4001.png"

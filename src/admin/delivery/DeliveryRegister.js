@@ -127,6 +127,8 @@ export default function DeliveryRegister() {
                                 <th>Name</th>
                                 <th>Email</th>
                                 <th>Phone</th>
+                                <th>Delivery No.</th>
+                                <th>Availability</th>
                                 <th>Status</th>
                                 <th>Action</th>
                             </tr>
@@ -138,6 +140,8 @@ export default function DeliveryRegister() {
                                     <td>{agent.name}</td>
                                     <td>{maskEmail(agent.email)}</td>
                                     <td>{maskPhone(agent.phone)}</td>
+                                    <td>{agent.delivery_number ? `#${agent.delivery_number}` : "—"}</td>
+                                    <td>{agent.status === "Approved" ? (agent.availability_status || "Offline") : "—"}</td>
                                     <td>
                                         <span className={`delivery-register-status ${agent.status.toLowerCase()}`}>
                                             {agent.status}
@@ -179,7 +183,7 @@ export default function DeliveryRegister() {
                             ))}
                             {registrations.length === 0 && (
                                 <tr>
-                                    <td colSpan="6">No registration requests found.</td>
+                                    <td colSpan="8">No registration requests found.</td>
                                 </tr>
                             )}
                         </tbody>
@@ -294,6 +298,8 @@ export default function DeliveryRegister() {
                             <div><dt>Name</dt><dd>{selected.name}</dd></div>
                             <div><dt>Email</dt><dd>{maskEmail(selected.email)}</dd></div>
                             <div><dt>Phone</dt><dd>{maskPhone(selected.phone)}</dd></div>
+                            <div><dt>Delivery number</dt><dd>{selected.delivery_number ? `#${selected.delivery_number}` : "Assigned after approval"}</dd></div>
+                            <div><dt>Availability</dt><dd>{selected.availability_status || "Offline"}</dd></div>
                             <div><dt>Address</dt><dd>{selected.address}</dd></div>
                             <div><dt>Status</dt><dd>{selected.status}</dd></div>
                         </dl>

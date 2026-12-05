@@ -4,7 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_customer, get_current_user
 from app.database.database import get_db
 from app.models.address import Address
 from app.models.order import Order
@@ -17,6 +17,7 @@ from app.schemas.order import (
     OrderCreate,
     OrderResponse,
 )
+from app.services.fulfilment import customer_cancel_allowed
 from app.services.identifiers import (
     generate_unique_order_id,
     generate_unique_tracking_id,
@@ -112,7 +113,7 @@ def serialize_order(order: Order, db: Session) -> dict:
 )
 def create_order(
     order_data: OrderCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ):
     try:
@@ -234,7 +235,7 @@ def create_order(
             tax_amount=round_money(tax_amount),
             platform_fee=round_money(platform_fee),
             total_amount=round_money(total_amount),
-            status="Order Confirmed",
+            status="Order Placed",
             stock_reserved=False,
         )
 
@@ -265,7 +266,7 @@ def create_order(
                     if part
                 ),
                 tracking_id=generate_unique_tracking_id(db),
-                status="Pending",
+                status="Order Placed",
             )
         )
 
@@ -375,13 +376,7 @@ def cancel_order(
             "cancelled_at": order.cancelled_at,
         }
 
-    allowed_statuses = {
-        "pending",
-        "confirmed",
-        "order confirmed",
-    }
-
-    if current_status not in allowed_statuses:
+    if not customer_cancel_allowed(order.status):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This order can no longer be cancelled.",

@@ -1,51 +1,53 @@
-
 import React, { useCallback, useEffect, useState } from "react";
 import { deliveryApi } from "../services/deliveryApi";
 import { getApiErrorMessage } from "../../services/api";
 import { maskPhone } from "../../utils/maskContactDetails";
+import {
+    ADMIN_NEXT_STATUSES,
+    FULFILMENT_STATUSES,
+    statusClassName,
+} from "../services/fulfilmentStatuses";
 import "./Delivery.css";
 
-const nextStatuses = {
-    Pending: ["Confirmed", "Failed", "Cancelled"],
-    Confirmed: ["Packed", "Failed", "Cancelled"],
-    Packed: ["Shipped", "Failed", "Cancelled"],
-    Shipped: ["Failed", "Cancelled"],
-    "Out for Delivery": ["Failed", "Cancelled"],
-    Delivered: [],
-    Failed: ["Returned", "Cancelled"],
-    Returned: [],
-    Cancelled: [],
-};
+const REFRESH_INTERVAL_MS = 15000;
+
+const statCards = [
+    ["Total Deliveries", "total", "total"],
+    ["Order Placed", "order_placed", "order-placed"],
+    ["Order Confirmed", "order_confirmed", "order-confirmed"],
+    ["Packed", "packed", "packed"],
+    ["Shipped", "shipped", "shipped"],
+    ["Out for Delivery", "out_for_delivery", "out-for-delivery"],
+    ["Delivery Failed", "delivery_failed", "delivery-failed"],
+    ["Delivered", "delivered", "delivered"],
+    ["Cancelled", "cancelled", "cancelled"],
+    ["Returned", "returned", "returned"],
+];
 
 export default function DeliveryDashboard() {
     const [stats, setStats] = useState({});
     const [deliveries, setDeliveries] = useState([]);
+    const [availablePartners] = useState([]);
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [assignments, setAssignments] = useState({});
-    const [agents, setAgents] = useState([]);
     const [notice, setNotice] = useState("");
 
-    const loadData = useCallback(async () => {
+    const loadData = useCallback(async ({ silent = false } = {}) => {
         try {
-            setLoading(true);
+            if (!silent) setLoading(true);
             setError("");
-
-            const [statistics, records, deliveryAgents] = await Promise.all([
+            const [statistics, records] = await Promise.all([
                 deliveryApi.getStats(),
                 deliveryApi.getAll(search, status),
-                deliveryApi.getAgents(),
             ]);
-
             setStats(statistics);
             setDeliveries(records);
-            setAgents(deliveryAgents);
         } catch (err) {
             setError(getApiErrorMessage(err, "Unable to load delivery records."));
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
     }, [search, status]);
 
@@ -53,82 +55,55 @@ export default function DeliveryDashboard() {
         loadData();
     }, [loadData]);
 
-    const updateStatus = async (id, newStatus) => {
+    // Keep the table live while partners update deliveries from their portal.
+    useEffect(() => {
+        const timer = window.setInterval(() => loadData({ silent: true }), REFRESH_INTERVAL_MS);
+        return () => window.clearInterval(timer);
+    }, [loadData]);
+
+    const assignPartner = async (item, partnerId) => {
+        if (!partnerId) return;
         try {
-            await deliveryApi.update(id, { status: newStatus });
-            await loadData();
+            setError("");
+            await deliveryApi.assignPartner(item.id, partnerId);
+            setNotice(`Delivery request sent for ${item.order_number || `#${item.order_id}`}. Waiting for partner acceptance.`);
+            await loadData({ silent: true });
+        } catch (err) {
+            setError(getApiErrorMessage(err, "Unable to assign delivery partner."));
+        }
+    };
+
+    const changeStatus = async (item, nextStatus) => {
+        try {
+            setError("");
+            await deliveryApi.update(item.id, { status: nextStatus });
+            setNotice(
+                `${item.order_number || `#${item.order_id}`} is now ${nextStatus}. The customer and delivery partners have been notified.`,
+            );
+            await loadData({ silent: true });
         } catch (err) {
             setError(getApiErrorMessage(err, "Unable to update delivery status."));
         }
     };
-
-    const updateAssignment = (item, value) => {
-        setAssignments((current) => ({
-            ...current,
-            [item.id]: {
-                delivery_agent_id: value,
-            },
-        }));
-    };
-
-    const saveAssignment = async (item) => {
-        try {
-            await deliveryApi.update(item.id, {
-                delivery_agent_id: assignments[item.id]?.delivery_agent_id
-                    ? Number(assignments[item.id].delivery_agent_id)
-                    : null,
-            });
-            setAssignments((current) => {
-                const next = { ...current };
-                delete next[item.id];
-                return next;
-            });
-            await loadData();
-        } catch (err) {
-            setError(getApiErrorMessage(err, "Unable to save delivery assignment."));
-        }
-    };
-
-    const sendOTP = async (item) => {
-        try {
-            const result = await deliveryApi.sendOTP(item.id);
-            setNotice(result.message);
-            await loadData();
-        } catch (err) {
-            setError(getApiErrorMessage(err, "Unable to send delivery code."));
-        }
-    };
-
-    const cards = [
-        ["Total Deliveries", stats.total, "total"],
-        ["Pending", stats.pending, "pending"],
-        ["Packed", stats.packed, "packed"],
-        ["Shipped", stats.shipped, "shipped"],
-        ["Out for Delivery", stats.out_for_delivery, "out"],
-        ["Delivered", stats.delivered, "delivered"],
-        ["Failed", stats.failed, "failed"],
-        ["Returned", stats.returned, "returned"],
-        ["Cancelled", stats.cancelled, "cancelled"],
-    ];
 
     return (
         <div className="delivery-page">
             <div className="delivery-heading">
                 <div>
                     <h1>Delivery Management</h1>
-                    <p>Manage and monitor all MEDIKART deliveries.</p>
+                    <p>Track every order from placement to delivery.</p>
                 </div>
 
-                <button onClick={loadData} className="refresh-btn">
+                <button onClick={() => loadData()} className="refresh-btn">
                     Refresh
                 </button>
             </div>
 
             <div className="delivery-stats">
-                {cards.map(([label, value, key]) => (
-                    <div className="delivery-stat-card" key={key}>
+                {statCards.map(([label, key, cssKey]) => (
+                    <div className="delivery-stat-card" key={cssKey}>
                         <span>{label}</span>
-                        <h2>{value ?? 0}</h2>
+                        <h2>{stats[key] ?? 0}</h2>
                     </div>
                 ))}
             </div>
@@ -141,18 +116,17 @@ export default function DeliveryDashboard() {
                     onChange={(e) => setSearch(e.target.value)}
                 />
 
-                <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                >
+                <select value={status} onChange={(e) => setStatus(e.target.value)}>
                     <option value="">All Statuses</option>
-                    {["Pending", "Confirmed", "Packed", "Shipped", "Out for Delivery", "Delivered", "Failed", "Returned", "Cancelled"].map((deliveryStatus) => (
-                        <option key={deliveryStatus}>{deliveryStatus}</option>
+                    {FULFILMENT_STATUSES.map((deliveryStatus) => (
+                        <option key={deliveryStatus} value={deliveryStatus}>
+                            {deliveryStatus}
+                        </option>
                     ))}
                 </select>
             </div>
 
-            {error && <p className="delivery-error">{error}</p>}
+            {error && <p className="delivery-error" role="alert">{error}</p>}
             {notice && <p className="delivery-notice" role="status">{notice}</p>}
 
             {loading ? (
@@ -169,81 +143,80 @@ export default function DeliveryDashboard() {
                                 <th>Phone</th>
                                 <th>Status</th>
                                 <th>Update Status</th>
-                                <th>Assignment</th>
                             </tr>
                         </thead>
 
                         <tbody>
-                            {deliveries.map((item) => (
-                                <tr key={item.id}>
-                                    <td>{item.order_number || `#${item.order_id}`}</td>
-                                    <td>{item.customer_name || "N/A"}</td>
-                                    <td>{item.tracking_id}</td>
-                                    <td>
-                                        <select
-                                            aria-label={`Delivery partner for ${item.order_number || item.order_id}`}
-                                            value={assignments[item.id]?.delivery_agent_id
-                                                ?? item.delivery_agent_id
-                                                ?? ""}
-                                            onChange={(event) =>
-                                                updateAssignment(item, event.target.value)
-                                            }
-                                        >
-                                            <option value="">Unassigned</option>
-                                            {agents.map((agent) => (
-                                                <option key={agent.id} value={agent.id}>
-                                                    {agent.name}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </td>
-                                    <td>{maskPhone(item.delivery_phone)}</td>
-
-                                    <td>
-                                        <span className={`delivery-badge ${item.status.toLowerCase().replaceAll(" ", "-")
-                                            }`}>
-                                            {item.status}
-                                        </span>
-                                    </td>
-
-                                    <td>
-                                        <select
-                                            value={item.status}
-                                            onChange={(e) =>
-                                                updateStatus(item.id, e.target.value)
-                                            }
-                                        >
-                                            {[item.status, ...(nextStatuses[item.status] || [])].map((deliveryStatus) => (
-                                                <option key={deliveryStatus}>{deliveryStatus}</option>
-                                            ))}
-                                        </select>
-                                    </td>
-
-                                    <td>
-                                        <button
-                                            className="save-assignment"
-                                            onClick={() => saveAssignment(item)}
-                                        >
-                                            Save assignment
-                                        </button>
-                                        <button
-                                            className="send-delivery-otp"
-                                            disabled={
-                                                !(assignments[item.id]?.delivery_agent_id
-                                                    ?? item.delivery_agent_id)
-                                                || !["Shipped", "Out for Delivery"].includes(item.status)
-                                            }
-                                            onClick={() => sendOTP(item)}
-                                        >
-                                            Send customer OTP
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
+                            {deliveries.map((item) => {
+                                const nextStatuses = ADMIN_NEXT_STATUSES[item.status] || [];
+                                return (
+                                    <tr key={item.id}>
+                                        <td>{item.order_number || `#${item.order_id}`}</td>
+                                        <td>{item.customer_name || "N/A"}</td>
+                                        <td>{item.tracking_id}</td>
+                                        <td>
+                                            {item.delivery_person ? (
+                                                <div className="delivery-assigned-partner">
+                                                    <strong>{item.delivery_person}</strong>
+                                                    <small>
+                                                        {item.delivery_number ? `Delivery #${item.delivery_number}` : "Assigned"}
+                                                        {item.assignment_status ? ` · ${item.assignment_status}` : ""}
+                                                        {item.partner_availability ? ` · ${item.partner_availability}` : ""}
+                                                    </small>
+                                                </div>
+                                            ) : item.assignment_status === "Pending" ? (
+                                                <div className="delivery-assigned-partner">
+                                                    <strong>{item.assigned_partner_name || "Delivery partner assigned"}</strong>
+                                                    <small>Delivery #{item.assigned_delivery_number || "—"} · Awaiting acceptance</small>
+                                                </div>
+                                            ) : item.status !== "Packed" ? (
+                                                <span className="delivery-assignment-hint">Available after packing</span>
+                                            ) : (
+                                                <select
+                                                    aria-label={`Assign delivery partner for ${item.order_number || item.order_id}`}
+                                                    className="delivery-partner-select"
+                                                    value=""
+                                                    onChange={(e) => assignPartner(item, e.target.value)}
+                                                    disabled={availablePartners.length === 0 || item.assignment_status === "Pending"}
+                                                >
+                                                    <option value="">
+                                                        {item.assignment_status === "Pending" ? "Awaiting acceptance" : "Select delivery boy"}
+                                                    </option>
+                                                    {availablePartners.map((partner) => (
+                                                        <option key={partner.id} value={partner.id}>
+                                                            {`#${partner.delivery_number || partner.id} - ${partner.name}`}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            )}
+                                            {item.assignment_status === "Rejected" && <small className="delivery-rejected-label">Previous request rejected</small>}
+                                        </td>
+                                        <td>{maskPhone(item.delivery_phone || item.customer_phone)}</td>
+                                        <td>
+                                            <span className={`delivery-badge ${statusClassName(item.status)}`}>
+                                                {item.status}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <select
+                                                aria-label={`Update status for ${item.order_number || item.order_id}`}
+                                                value={item.status}
+                                                disabled={nextStatuses.length === 0}
+                                                onChange={(e) => changeStatus(item, e.target.value)}
+                                            >
+                                                <option value={item.status}>{item.status}</option>
+                                                {nextStatuses.map((next) => (
+                                                    <option key={next} value={next}>{next}</option>
+                                                ))}
+                                            </select>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
 
                             {deliveries.length === 0 && (
                                 <tr>
-                                    <td colSpan="8">No deliveries found.</td>
+                                    <td colSpan="7">No deliveries found.</td>
                                 </tr>
                             )}
                         </tbody>

@@ -1322,12 +1322,13 @@ def test_admin_order_management_lists_and_transitions_orders(client, users):
     assert listed.status_code == 200
     assert listed.json()[0]["order_id"] == "MK-ADMIN-001"
 
-    processing = client.patch(
+    packed = client.patch(
         "/api/admin/orders/MK-ADMIN-001/status",
         headers=headers,
-        json={"status": "Processing"},
+        json={"status": "Packed"},
     )
-    assert processing.status_code == 200
+    assert packed.status_code == 200
+    assert packed.json()["status"] == "Packed"
     shipped = client.patch(
         "/api/admin/orders/MK-ADMIN-001/status",
         headers=headers,

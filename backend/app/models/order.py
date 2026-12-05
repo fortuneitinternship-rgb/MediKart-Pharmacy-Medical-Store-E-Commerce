@@ -113,8 +113,8 @@ class Order(Base):
     status = Column(
         String(50),
         nullable=False,
-        default="Order Confirmed",
-        server_default="Order Confirmed",
+        default="Order Placed",
+        server_default="Order Placed",
     )
 
     # Cancellation details

@@ -15,6 +15,8 @@ class DeliveryPartner(Base):
     hashed_password = Column(String(255), nullable=False)
     profile_photo = Column(String(2048), nullable=False)
     status = Column(String(20), default="Pending", nullable=False, index=True)
+    availability_status = Column(String(20), default="Offline", nullable=False, index=True)
+    delivery_number = Column(Integer, unique=True, nullable=True, index=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(
         DateTime,

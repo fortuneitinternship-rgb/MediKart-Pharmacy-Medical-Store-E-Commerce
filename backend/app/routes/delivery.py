@@ -3,16 +3,17 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi import File, Form, UploadFile, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import String, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_admin
+from app.api.deps import get_current_admin, oauth2_scheme
 from app.core.config import settings
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import create_access_token, decode_access_token, hash_password, verify_password
 from app.database.database import get_db
 from app.models.delivery import Delivery
+from app.models.delivery_notification import DeliveryNotification
 from app.models.delivery_partner import DeliveryPartner
 from app.models.order import Order
 from app.models.user import User
@@ -24,7 +25,21 @@ from app.schemas.delivery import (
 from app.services.delivery_service import (
     create_delivery,
     update_delivery,
-    DELIVERY_STATUSES
+)
+from app.services.fulfilment import (
+    FULFILMENT_STATUSES,
+    ORDER_CONFIRMED,
+    ORDER_PLACED,
+    DELIVERED,
+    CANCELLED,
+    DELIVERY_FAILED,
+    OUT_FOR_DELIVERY,
+    PACKED,
+    PARTNER_QUEUE_STATUSES,
+    PARTNER_TRANSITIONS,
+    SHIPPED,
+    FulfilmentError,
+    change_status,
 )
 
 router = APIRouter(
@@ -57,7 +72,43 @@ def serialize_delivery_partner(partner: DeliveryPartner):
         "address": partner.address,
         "profile_photo": partner.profile_photo,
         "status": partner.status,
+        "availability_status": partner.availability_status,
+        "delivery_number": partner.delivery_number,
     }
+
+
+def get_current_delivery_partner(
+    token: str | None = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> DeliveryPartner:
+    """Accepts only tokens issued by /api/delivery/login for approved partners."""
+    invalid = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Please sign in as an approved delivery partner.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    if not token:
+        raise invalid
+    try:
+        payload = decode_access_token(token)
+    except Exception:
+        raise invalid
+    if not payload or payload.get("token_type") != "delivery":
+        raise invalid
+    partner_id = payload.get("delivery_partner_id")
+    if not isinstance(partner_id, int):
+        raise invalid
+    partner = db.query(DeliveryPartner).filter(
+        DeliveryPartner.id == partner_id
+    ).first()
+    if partner is None:
+        raise invalid
+    if partner.status != "Approved":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your delivery registration is not approved.",
+        )
+    return partner
 
 
 @router.get("/registrations")
@@ -91,6 +142,11 @@ def update_delivery_registration(
     if partner is None:
         raise HTTPException(status_code=404, detail="Registration not found.")
     partner.status = new_status
+    if new_status == "Approved" and partner.delivery_number is None:
+        current_max = db.query(func.max(DeliveryPartner.delivery_number)).scalar() or 0
+        partner.delivery_number = current_max + 1
+    if new_status in {"Rejected", "Blocked"}:
+        partner.availability_status = "Offline"
     db.commit()
     db.refresh(partner)
     return serialize_delivery_partner(partner)
@@ -213,19 +269,125 @@ def login_delivery_partner(
             status_code=403,
             detail="Your delivery registration has not been approved.",
         )
+    partner.availability_status = "Online"
+    db.commit()
     token = create_access_token({
         "sub": f"delivery:{partner.id}",
         "delivery_partner_id": partner.id,
         "token_type": "delivery",
     })
-    return {"access_token": token, "token_type": "bearer", "name": partner.name}
+    return {"access_token": token, "token_type": "bearer", "name": partner.name, "delivery_number": partner.delivery_number, "availability_status": partner.availability_status}
 
 
 def serialize_delivery(delivery: Delivery, order_number: str | None = None):
     return {
         **DeliveryResponse.model_validate(delivery).model_dump(),
         "order_number": order_number,
+        "assigned_partner_id": delivery.assigned_partner_id,
+        "assignment_status": delivery.assignment_status,
+        "delivery_number": (
+            delivery.delivery_agent.delivery_number
+            if getattr(delivery, "delivery_agent", None) else None
+        ),
+        "partner_availability": (
+            (delivery.delivery_agent or delivery.assigned_partner).availability_status
+            if (getattr(delivery, "delivery_agent", None) or getattr(delivery, "assigned_partner", None)) else None
+        ),
+        "assigned_partner_name": (
+            delivery.assigned_partner.name
+            if getattr(delivery, "assigned_partner", None) else None
+        ),
+        "assigned_delivery_number": (
+            delivery.assigned_partner.delivery_number
+            if getattr(delivery, "assigned_partner", None) else None
+        ),
     }
+
+
+@router.get("/partners/available")
+def get_available_delivery_partners(
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    partners = db.query(DeliveryPartner).filter(
+        DeliveryPartner.status == "Approved",
+        DeliveryPartner.availability_status.in_(["Online", "Available"]),
+    ).order_by(DeliveryPartner.delivery_number.asc(), DeliveryPartner.id.asc()).all()
+    max_number = db.query(func.max(DeliveryPartner.delivery_number)).scalar() or 0
+    changed = False
+    for partner in partners:
+        if partner.delivery_number is None:
+            max_number += 1
+            partner.delivery_number = max_number
+            changed = True
+    if changed:
+        db.commit()
+        for partner in partners:
+            db.refresh(partner)
+    return [serialize_delivery_partner(partner) for partner in partners]
+
+
+class AssignDeliveryPartnerRequest(BaseModel):
+    delivery_partner_id: int
+
+
+@router.post("/{delivery_id}/assign")
+def assign_delivery_partner(
+    delivery_id: int,
+    payload: AssignDeliveryPartnerRequest,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    delivery = db.query(Delivery).filter(Delivery.id == delivery_id).with_for_update().first()
+    if delivery is None:
+        raise HTTPException(404, "Delivery not found.")
+    partner = db.query(DeliveryPartner).filter(
+        DeliveryPartner.id == payload.delivery_partner_id,
+        DeliveryPartner.status == "Approved",
+    ).first()
+    if partner is None:
+        raise HTTPException(404, "Approved delivery partner not found.")
+    if partner.availability_status not in {"Online", "Available"}:
+        raise HTTPException(409, "This delivery partner is not available.")
+    if delivery.status != PACKED:
+        raise HTTPException(409, "A delivery partner can be assigned when the order is Packed and ready to ship.")
+    if delivery.assignment_status == "Accepted":
+        raise HTTPException(409, "This delivery has already been accepted.")
+    delivery.assigned_partner_id = partner.id
+    delivery.assignment_status = "Pending"
+    db.add(DeliveryNotification(
+        delivery_partner_id=partner.id,
+        delivery_id=delivery.id,
+        title="New delivery request",
+        message=f"Please accept or reject order {delivery.tracking_id}.",
+    ))
+    db.commit()
+    db.refresh(delivery)
+    return serialize_delivery(delivery, None)
+
+
+@router.get("/partners")
+def get_delivery_partners(
+    status_filter: str = Query("all", alias="status"),
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    query = db.query(DeliveryPartner)
+    if status_filter.lower() != "all":
+        query = query.filter(DeliveryPartner.availability_status == status_filter)
+    partners = query.order_by(DeliveryPartner.delivery_number.asc(), DeliveryPartner.id.asc()).all()
+    max_number = db.query(func.max(DeliveryPartner.delivery_number)).scalar() or 0
+    changed = False
+    for partner in partners:
+        if partner.status == "Approved" and partner.delivery_number is None:
+            max_number += 1
+            partner.delivery_number = max_number
+            changed = True
+    if changed:
+        db.commit()
+        for partner in partners:
+            db.refresh(partner)
+    return [serialize_delivery_partner(p) for p in partners]
 
 
 @router.post("/", response_model=DeliveryResponse)
@@ -312,15 +474,15 @@ def delivery_stats(
     )
     return {
         "total": sum(counts.values()),
-        "pending": counts.get("Pending", 0),
-        "confirmed": counts.get("Confirmed", 0),
-        "packed": counts.get("Packed", 0),
-        "shipped": counts.get("Shipped", 0),
-        "out_for_delivery": counts.get("Out for Delivery", 0),
-        "delivered": counts.get("Delivered", 0),
-        "failed": counts.get("Failed", 0),
+        "order_placed": counts.get(ORDER_PLACED, 0),
+        "order_confirmed": counts.get(ORDER_CONFIRMED, 0),
+        "packed": counts.get(PACKED, 0),
+        "shipped": counts.get(SHIPPED, 0),
+        "out_for_delivery": counts.get(OUT_FOR_DELIVERY, 0),
+        "delivery_failed": counts.get(DELIVERY_FAILED, 0),
+        "delivered": counts.get(DELIVERED, 0),
+        "cancelled": counts.get(CANCELLED, 0),
         "returned": counts.get("Returned", 0),
-        "cancelled": counts.get("Cancelled", 0),
         "by_status": [
             {"label": delivery_status, "value": count}
             for delivery_status, count in counts.items()
@@ -332,7 +494,7 @@ def delivery_stats(
 def get_delivery_statuses(
     current_admin: User = Depends(get_current_admin),
 ):
-    return DELIVERY_STATUSES
+    return FULFILMENT_STATUSES
 
 
 @router.get("/{delivery_id}", response_model=DeliveryResponse)
@@ -364,6 +526,8 @@ def edit_delivery(
 ):
     try:
         delivery = update_delivery(db, delivery_id, data)
+    except FulfilmentError as error:
+        raise HTTPException(error.status_code, error.detail)
     except ValueError as error:
         raise HTTPException(400, str(error))
 
@@ -400,3 +564,193 @@ def delete_delivery(
     db.commit()
 
     return {"message": "Delivery deleted successfully"}
+
+
+# -------------------------------------------------------------------
+# Delivery partner portal: queue, status updates and notifications.
+# Any approved delivery partner can act on any delivery in the queue.
+# -------------------------------------------------------------------
+
+class PartnerStatusUpdate(BaseModel):
+    status: str = Field(min_length=1, max_length=50)
+
+
+def serialize_partner_delivery(delivery: Delivery, order_number: str | None):
+    return {
+        "id": delivery.id,
+        "order_id": delivery.order_id,
+        "order_number": order_number,
+        "tracking_id": delivery.tracking_id,
+        "assignment_status": delivery.assignment_status,
+        "customer_name": delivery.customer_name,
+        "customer_phone": delivery.customer_phone,
+        "delivery_address": delivery.delivery_address,
+        "status": delivery.status,
+        "next_statuses": sorted(PARTNER_TRANSITIONS.get(delivery.status, set())),
+        "estimated_delivery": delivery.estimated_delivery,
+        "updated_at": delivery.updated_at,
+    }
+
+
+@portal_router.get("/queue")
+def partner_delivery_queue(
+    partner: DeliveryPartner = Depends(get_current_delivery_partner),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(Delivery, Order.order_id)
+        .outerjoin(Order, Order.id == Delivery.order_id)
+        .filter(
+            Delivery.status.in_(PARTNER_QUEUE_STATUSES),
+            Delivery.assigned_partner_id == partner.id,
+            Delivery.assignment_status.in_(["Pending", "Accepted"]),
+        )
+        .order_by(Delivery.created_at.asc(), Delivery.id.asc())
+        .all()
+    )
+    return [serialize_partner_delivery(delivery, number) for delivery, number in rows]
+
+
+class DeliveryDecision(BaseModel):
+    decision: str = Field(pattern="^(accept|reject)$")
+
+
+@portal_router.post("/deliveries/{delivery_id}/decision")
+def partner_decide_delivery(
+    delivery_id: int,
+    payload: DeliveryDecision,
+    partner: DeliveryPartner = Depends(get_current_delivery_partner),
+    db: Session = Depends(get_db),
+):
+    delivery = db.query(Delivery).filter(
+        Delivery.id == delivery_id,
+        Delivery.assigned_partner_id == partner.id,
+    ).with_for_update().first()
+    if delivery is None:
+        raise HTTPException(404, "This delivery request is not assigned to you.")
+    if delivery.assignment_status != "Pending":
+        raise HTTPException(409, "This request has already been processed.")
+    if payload.decision == "accept":
+        delivery.assignment_status = "Accepted"
+        delivery.delivery_agent_id = partner.id
+        delivery.delivery_person = partner.name
+        delivery.delivery_phone = partner.phone
+        partner.availability_status = "Busy"
+        message = "Delivery accepted."
+    else:
+        delivery.assignment_status = "Rejected"
+        delivery.assigned_partner_id = None
+        partner.availability_status = "Online"
+        message = "Delivery request rejected."
+    db.commit()
+    return {"message": message, "assignment_status": delivery.assignment_status}
+
+
+class PartnerAvailabilityUpdate(BaseModel):
+    availability_status: str = Field(pattern="^(Online|Offline|Busy|Working)$")
+
+
+@portal_router.patch("/availability")
+def update_partner_availability(
+    payload: PartnerAvailabilityUpdate,
+    partner: DeliveryPartner = Depends(get_current_delivery_partner),
+    db: Session = Depends(get_db),
+):
+    if partner.availability_status == "Busy" and payload.availability_status == "Offline":
+        active = db.query(Delivery.id).filter(
+            Delivery.delivery_agent_id == partner.id,
+            Delivery.status.in_(PARTNER_QUEUE_STATUSES),
+        ).first()
+        if active:
+            raise HTTPException(409, "Complete your active delivery before going offline.")
+    partner.availability_status = payload.availability_status
+    db.commit()
+    return {"availability_status": partner.availability_status}
+
+
+@portal_router.patch("/deliveries/{delivery_id}/status")
+def partner_update_delivery_status(
+    delivery_id: int,
+    payload: PartnerStatusUpdate,
+    partner: DeliveryPartner = Depends(get_current_delivery_partner),
+    db: Session = Depends(get_db),
+):
+    delivery = (
+        db.query(Delivery)
+        .filter(Delivery.id == delivery_id)
+        .with_for_update()
+        .first()
+    )
+    if delivery is None:
+        raise HTTPException(404, "Delivery not found")
+    order = db.query(Order).filter(Order.id == delivery.order_id).first()
+    if order is None:
+        raise HTTPException(404, "Order for this delivery no longer exists.")
+
+    try:
+        change_status(
+            db,
+            order,
+            delivery,
+            payload.status,
+            actor="partner",
+            partner=partner,
+        )
+        if payload.status in {"Shipped", "Out for Delivery"}:
+            partner.availability_status = "Working"
+        db.commit()
+    except FulfilmentError as error:
+        db.rollback()
+        raise HTTPException(error.status_code, error.detail)
+
+    if payload.status in {"Delivered", "Delivery Failed"}:
+        partner.availability_status = "Online"
+        db.commit()
+    db.refresh(delivery)
+    return serialize_partner_delivery(delivery, order.order_id)
+
+
+@portal_router.get("/notifications")
+def partner_notifications(
+    partner: DeliveryPartner = Depends(get_current_delivery_partner),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(DeliveryNotification)
+        .filter(DeliveryNotification.delivery_partner_id == partner.id)
+        .order_by(DeliveryNotification.created_at.desc(), DeliveryNotification.id.desc())
+        .limit(100)
+        .all()
+    )
+    return [
+        {
+            "id": row.id,
+            "delivery_id": row.delivery_id,
+            "title": row.title,
+            "message": row.message,
+            "is_read": row.is_read,
+            "created_at": row.created_at,
+        }
+        for row in rows
+    ]
+
+
+@portal_router.patch("/notifications/{notification_id}/read")
+def partner_mark_notification_read(
+    notification_id: int,
+    partner: DeliveryPartner = Depends(get_current_delivery_partner),
+    db: Session = Depends(get_db),
+):
+    row = (
+        db.query(DeliveryNotification)
+        .filter(
+            DeliveryNotification.id == notification_id,
+            DeliveryNotification.delivery_partner_id == partner.id,
+        )
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Notification not found")
+    row.is_read = True
+    db.commit()
+    return {"id": row.id, "is_read": True}

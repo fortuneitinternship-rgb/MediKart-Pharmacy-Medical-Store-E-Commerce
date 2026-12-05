@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.database.database import Base, SessionLocal, engine
 from app.database.migrations import (
     sync_missing_columns,
+    upgrade_fulfilment_statuses,
     upgrade_legacy_address_schema,
 )
 from app.services.delivery_service import backfill_missing_deliveries
@@ -32,6 +33,7 @@ from app.api.routers import (
     cart,
     compare,
     coupons,
+    vendor,
     contact,
     newsletter,
     notifications,
@@ -87,6 +89,9 @@ async def lifespan(app: FastAPI):
         added_columns = sync_missing_columns(engine)
         if added_columns:
             logger.info("Added missing database columns: %s", added_columns)
+
+        # Move legacy order/delivery status labels to the current workflow.
+        upgrade_fulfilment_statuses(engine)
 
         with SessionLocal() as db:
             added_deliveries = backfill_missing_deliveries(db)
@@ -211,6 +216,7 @@ api.include_router(wishlist.router)
 api.include_router(orders.router)
 api.include_router(payments.router)
 api.include_router(admin.router)
+api.include_router(vendor.router)
 # Categories first: /api/products/categories must match before /api/products/{id}.
 api.include_router(categories.router, prefix="/api/categories")
 api.include_router(
