@@ -23,3 +23,4 @@ from app.models.return_request import ReturnRequest
 from app.models.shopping_list_import import ShoppingListImport
 from app.models.blog_post import BlogPost
 from app.models.job_listing import JobListing
+from app.models.delivery_partner import DeliveryPartner

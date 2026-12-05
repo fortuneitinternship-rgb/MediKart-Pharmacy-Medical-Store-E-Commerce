@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import api, { getApiErrorMessage } from "../services/api";
+import { maskEmail } from "../utils/maskContactDetails";
 
 export default function AdminPasswordResetRequests() {
   const [requests, setRequests] = useState([]);
@@ -70,14 +71,14 @@ export default function AdminPasswordResetRequests() {
                 {requests.map((request) => (
                   <tr key={request.id}>
                     <td>{request.name}</td>
-                    <td>{request.email}</td>
+                    <td>{maskEmail(request.email)}</td>
                     <td>{new Date(request.requested_at).toLocaleString()}</td>
                     <td>
                       <div className="admin-row-actions admin-password-reset-actions">
                         <button
                           type="button"
                           onClick={() => reviewRequest(request, "approve")}
-                          aria-label={`Approve and email reset code to ${request.email}`}
+                          aria-label={`Approve and email reset code to ${request.name}`}
                           disabled={processingId === request.id}
                         >
                           {processingId === request.id ? "Sending email..." : "Approve & send reset code"}
@@ -86,7 +87,7 @@ export default function AdminPasswordResetRequests() {
                           type="button"
                           className="danger"
                           onClick={() => reviewRequest(request, "reject")}
-                          aria-label={`Reject reset request from ${request.email}`}
+                          aria-label={`Reject reset request from ${request.name}`}
                           disabled={processingId === request.id}
                         >
                           Reject

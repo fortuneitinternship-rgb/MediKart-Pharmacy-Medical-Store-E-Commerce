@@ -141,7 +141,7 @@ describe("DeliveryDetails Component", () => {
         renderComponent();
 
         expect(
-            await screen.findByText("Phone: 9876543210")
+            await screen.findByText("Phone: 98xxxxxx10")
         ).toBeInTheDocument();
     });
 

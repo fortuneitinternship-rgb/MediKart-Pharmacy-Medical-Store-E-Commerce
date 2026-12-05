@@ -31,7 +31,7 @@ const AccountDropdown = ({ username = "Satender" }) => {
 
   const handleLogout = () => {
     logoutUser();
-    navigate("/login");
+    navigate("/", { replace: true });
   };
 
   return (

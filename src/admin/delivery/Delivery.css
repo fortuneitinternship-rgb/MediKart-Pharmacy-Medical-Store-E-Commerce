@@ -146,6 +146,19 @@
     color: #dc3545;
 }
 
+.delivery-notice {
+    color: #166534;
+}
+
+.send-delivery-otp {
+    margin: 8px 0 0;
+}
+
+.send-delivery-otp:disabled {
+    background: #aab4c0;
+    cursor: not-allowed;
+}
+
 @media (max-width: 768px) {
     .delivery-stats {
         grid-template-columns: repeat(2, 1fr);

@@ -27,6 +27,14 @@ jest.mock("./pages/Home/Home", () => () => (
   <div>Home Page</div>
 ));
 
+jest.mock("./pages/AdminLogin", () => () => (
+  <div>Admin Login Page</div>
+));
+
+jest.mock("./pages/AdminPanel", () => () => (
+  <div>Admin Panel Page</div>
+));
+
 jest.mock("./pages/Shop/Shop", () => () => (
   <div>Shop Page</div>
 ));
@@ -278,11 +286,34 @@ describe("MediKart App Routing", () => {
     ).toBeInTheDocument();
   });
 
-  test("lets unauthenticated visitors browse the home page", () => {
+  test("shows the Home page and site navigation to unauthenticated visitors", () => {
     localStorage.removeItem("access_token");
     renderApp("/");
 
     expect(screen.getByText("Home Page")).toBeInTheDocument();
+    expect(screen.getByText("Navbar")).toBeInTheDocument();
+    expect(screen.getByTestId("footer")).toBeInTheDocument();
+  });
+
+  test("takes users to the customer login page", () => {
+    localStorage.removeItem("access_token");
+    renderApp("/login");
+
+    expect(screen.getByText("Login Page")).toBeInTheDocument();
+  });
+
+  test("takes admins to the admin login page", () => {
+    localStorage.removeItem("access_token");
+    renderApp("/admin/login");
+
+    expect(screen.getByText("Admin Login Page")).toBeInTheDocument();
+  });
+
+  test("redirects unauthenticated visitors from the admin panel to admin login", () => {
+    localStorage.removeItem("access_token");
+    renderApp("/admin");
+
+    expect(screen.getByText("Admin Login Page")).toBeInTheDocument();
   });
 
   test("redirects unauthenticated visitors to Login for account pages", () => {

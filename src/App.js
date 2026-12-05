@@ -12,6 +12,9 @@ import "./mobile-responsive.css";
 import { isAuthenticated } from "./api/loginApi";
 import AdminLogin from "./pages/AdminLogin";
 import AdminPanel from "./pages/AdminPanel";
+import DeliveryLogin from "./pages/DeliveryLogin";
+import DeliveryPortal from "./pages/DeliveryPortal";
+import DeliveryRegistration from "./pages/DeliveryRegistration";
 
 // Layout
 import Navbar from "./components/Navbar/Navbar";
@@ -114,7 +117,14 @@ function Layout() {
       location.pathname.startsWith(`${route}/`)
   );
   const isAdminRoute = location.pathname === "/admin" || location.pathname.startsWith("/admin/");
-  const hideNavbar = isPublicRoute || isAdminRoute;
+  const requiresAdminLogin = isAdminRoute && location.pathname !== "/admin/login";
+  const isDeliveryRoute = location.pathname === "/delivery" ||
+    location.pathname.startsWith("/delivery/");
+  const hideNavbar = isPublicRoute || isAdminRoute || isDeliveryRoute;
+
+  if (requiresAdminLogin && !isAuthenticated()) {
+    return <Navigate to="/admin/login" replace />;
+  }
 
   if (!isAuthenticated() && requiresAuthentication) {
     return (
@@ -136,9 +146,15 @@ function Layout() {
         {/* MediKart owner administration */}
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/admin" element={<AdminPanel />} />
+        <Route path="/delivery/login" element={<DeliveryLogin />} />
+        <Route path="/delivery/register" element={<DeliveryRegistration />} />
+        <Route path="/delivery" element={<DeliveryPortal />} />
 
         {/* Home */}
-        <Route path="/" element={<Home />} />
+        <Route
+          path="/"
+          element={<Home />}
+        />
 
         {/* Authentication */}
         <Route
@@ -272,7 +288,7 @@ function Layout() {
         <Route path="*" element={<Error404 />} />
       </Routes>
 
-      {!isAdminRoute && <Footer />}
+      {!hideNavbar && <Footer />}
 
       <ToastContainer
         position="top-right"

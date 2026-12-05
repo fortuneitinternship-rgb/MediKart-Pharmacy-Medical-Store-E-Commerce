@@ -1,14 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiActivity, FiBox, FiChevronDown, FiChevronRight, FiClipboard, FiCreditCard, FiDownload, FiEdit2, FiFileText, FiGrid, FiInfo, FiLock, FiLogOut, FiMail, FiMenu, FiMessageSquare, FiPackage, FiPlus, FiRefreshCw, FiSearch, FiSettings, FiShoppingCart, FiStar, FiTag, FiTrash2, FiTrendingUp, FiTruck, FiUser, FiUsers, FiX } from "react-icons/fi";
 import api, { getApiErrorMessage } from "../services/api";
 import { getCurrentUser, logoutUser } from "../api/loginApi";
 import DeliveryDashboard from "../admin/delivery/DeliveryDashboard";
+import DeliveryRegister from "../admin/delivery/DeliveryRegister";
 import AdminMessages from "../admin/AdminMessages";
 import AdminProfile from "../admin/AdminProfile";
 import AdminPasswordResetRequests from "../admin/AdminPasswordResetRequests";
 import AdminPrescriptions from "../admin/AdminPrescriptions";
 import { getProductImage, handleProductImageError, } from "../utils/productImage";
+import { maskEmail, maskPhone } from "../utils/maskContactDetails";
+import medicinesCategoryImage from "../assets/categories/medicines.jpg";
+import healthcareCategoryImage from "../assets/categories/healthcare.png";
+import vitaminsCategoryImage from "../assets/categories/vitamins.png";
+import personalCareCategoryImage from "../assets/categories/personalcare.png";
+import babyCareCategoryImage from "../assets/categories/babycare.png";
+import medicalDevicesCategoryImage from "../assets/categories/medicaldevices.png";
+import eyeCareCategoryImage from "../assets/categories/eye-care.png";
+import premiumHealthcareCategoryImage from "../assets/categories/premium-healthcare.png";
+import hairCareCategoryImage from "../assets/categories/hair-care.png";
+import womensHealthCategoryImage from "../assets/categories/womencare.png";
 import "./AdminPanel.css";
 import "./AdminPanelCharts.css";
 
@@ -17,13 +29,38 @@ const blankCategory = { name: "", description: "", image: "" };
 const apiOrigin = (process.env.REACT_APP_API_URL || "http://127.0.0.1:8000")
   .replace(/\/api\/?$/i, "")
   .replace(/\/+$/, "");
-const getAdminAvatarUrl = (image) =>
-  image && /^https?:\/\//i.test(image) ? image : image ? `${apiOrigin}${image}` : "";
+const categoryImageFallbacks = {
+  medicines: medicinesCategoryImage,
+  healthcare: healthcareCategoryImage,
+  vitamins: vitaminsCategoryImage,
+  "vitamins & supplements": vitaminsCategoryImage,
+  "personal care": personalCareCategoryImage,
+  "baby care": babyCareCategoryImage,
+  "medical devices": medicalDevicesCategoryImage,
+  "eye care": eyeCareCategoryImage,
+  "premium healthcare": premiumHealthcareCategoryImage,
+  "hair care": hairCareCategoryImage,
+  "women's health": womensHealthCategoryImage,
+};
+const getAdminAvatarUrl = (image) => {
+  if (!image) return "";
+  if (/^(https?:|data:|blob:)/i.test(image)) return image;
+  const normalizedPath = image.replace(/\\/g, "/").replace(/^\.?\//, "");
+  return `${apiOrigin}/${normalizedPath}`;
+};
+const handleCategoryImageError = (event, categoryName) => {
+  const fallbackImage = categoryImageFallbacks[String(categoryName || "").trim().toLowerCase()];
+  if (fallbackImage && event.currentTarget.src !== new URL(fallbackImage, window.location.href).href) {
+    event.currentTarget.src = fallbackImage;
+    return;
+  }
+  event.currentTarget.hidden = true;
+};
 const menu = [
   { title: "OVERVIEW", items: [{ id: "overview", label: "Dashboard", icon: FiGrid }] },
   { title: "STORE MANAGEMENT", items: [{ id: "products", label: "Products", icon: FiPackage }, { id: "inventory", label: "Inventory & stock", icon: FiBox }, { id: "sales", label: "Product Sales Analysis", icon: FiTrendingUp }, { id: "orders", label: "Orders", icon: FiShoppingCart }, { id: "categories", label: "Categories", icon: FiTag }, { id: "payments", label: "Payments", icon: FiCreditCard }] },
   { title: "CUSTOMERS", items: [{ id: "customers", label: "Users", icon: FiUsers }, { id: "messages", label: "Notifications", icon: FiMessageSquare }, { id: "contact-inbox", label: "Contact messages", icon: FiMail }, { id: "password-resets", label: "Password reset requests", icon: FiLock }] },
-  { title: "FULFILMENT", items: [{ id: "deliveries", label: "Delivery", icon: FiTruck }] },
+  { title: "FULFILMENT", items: [{ id: "delivery-register", label: "Delivery Register", icon: FiUsers }, { id: "deliveries", label: "Delivery Management", icon: FiTruck }] },
   { title: "SYSTEM", items: [{ id: "profile", label: "Admin profile", icon: FiUser }, { id: "reviews", label: "Product reviews", icon: FiStar }, { id: "prescriptions", label: "Prescriptions", icon: FiFileText }, { id: "settings", label: "Settings", icon: FiSettings }] },
 ];
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -77,16 +114,16 @@ const escapeXml = (value) =>
     .replace(/'/g, "&apos;");
 const downloadInventoryExcel = (products, salesById) => {
   const headers = [
-    "Product ID", "Product", "Brand", "Category", "Price", "Discount price",
+    "Sr. No.", "Product", "Brand", "Category", "Price", "Discount price",
     "Total stock", "Stock", "Lifetime sold", "Sales pace",
     "Status", "Pack size", "Expiry", "Delivery", "Return policy", "Description",
   ];
   const rows = [
     headers,
-    ...products.map((product) => {
+    ...products.map((product, index) => {
       const sales = salesById.get(product.id);
       return [
-        product.id,
+        index + 1,
         product.name,
         product.brand,
         product.category,
@@ -125,6 +162,7 @@ const downloadInventoryExcel = (products, salesById) => {
 
 export default function AdminPanel() {
   const navigate = useNavigate();
+  const adminMainRef = useRef(null);
   const [section, setSection] = useState("overview");
   const [user, setUser] = useState(null);
   const [metrics, setMetrics] = useState({});
@@ -141,6 +179,7 @@ export default function AdminPanel() {
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [inventorySort, setInventorySort] = useState("fast-to-slow");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [salesThresholds, setSalesThresholds] = useState(DEFAULT_SALES_THRESHOLDS);
   const [modalOpen, setModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -148,6 +187,7 @@ export default function AdminPanel() {
   const [form, setForm] = useState(blankProduct);
   const [categoryForm, setCategoryForm] = useState(blankCategory);
   const [editingCategoryId, setEditingCategoryId] = useState(null);
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [backendHealth, setBackendHealth] = useState(null);
   const [saving, setSaving] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -219,7 +259,12 @@ export default function AdminPanel() {
         ...current,
         name: current.name || current.full_name || current.username || "",
       });
-    }).catch(() => { if (active) navigate("/admin/login", { replace: true }); });
+    }).catch(() => {
+      if (active) {
+        logoutUser();
+        navigate("/admin/login", { replace: true });
+      }
+    });
     return () => { active = false; };
   }, [navigate]);
   useEffect(() => { if (user?.is_admin) loadAll(); }, [user, loadAll]);
@@ -293,13 +338,26 @@ export default function AdminPanel() {
     return () => { active = false; };
   }, [section]);
 
+  const categoryOptions = useMemo(() => {
+    const names = [...categories.map((category) => category.name), ...products.map((product) => product.category)];
+    const uniqueNames = new Map();
+    names.forEach((name) => {
+      const trimmedName = String(name || "").trim();
+      if (trimmedName && !uniqueNames.has(trimmedName.toLowerCase())) {
+        uniqueNames.set(trimmedName.toLowerCase(), trimmedName);
+      }
+    });
+    return [...uniqueNames.values()];
+  }, [categories, products]);
   const filteredProducts = useMemo(() => {
     return products.filter((p) =>
+      (categoryFilter === "all" || String(p.category || "").trim().toLowerCase() === categoryFilter.toLowerCase())
+      &&
       `${p.name} ${p.brand || ""} ${p.category || ""}`
         .toLowerCase()
         .includes(search.toLowerCase())
     );
-  }, [products, search]);
+  }, [categoryFilter, products, search]);
   const filteredOrders = useMemo(() => orders.filter((o) => `${o.order_id} ${o.customer_name || ""} ${o.status || ""}`.toLowerCase().includes(search.toLowerCase())), [orders, search]);
   const filteredCustomers = useMemo(() => customers.filter((customer) => `${customer.name} ${customer.email} ${customer.phone || ""}`.toLowerCase().includes(search.toLowerCase())), [customers, search]);
   const filteredPayments = useMemo(() => payments.filter((payment) => `${payment.order_id} ${payment.customer_name || ""} ${payment.method} ${payment.status} ${payment.transaction_id || ""}`.toLowerCase().includes(search.toLowerCase())), [payments, search]);
@@ -378,6 +436,8 @@ export default function AdminPanel() {
       }
       setCategoryForm(blankCategory);
       setEditingCategoryId(null);
+      setCategoryModalOpen(false);
+      setCategoryFilter("all");
       await loadAll();
     } catch (err) {
       setError(getApiErrorMessage(err, "Could not save this category."));
@@ -416,11 +476,22 @@ export default function AdminPanel() {
   };
   const editCategory = (category) => {
     setEditingCategoryId(category.id);
+    setCategoryModalOpen(true);
     setCategoryForm({
       name: category.name || "",
       description: category.description || "",
       image: category.image || "",
     });
+  };
+  const closeCategoryEditor = () => {
+    setEditingCategoryId(null);
+    setCategoryModalOpen(false);
+    setCategoryForm(blankCategory);
+  };
+  const openNewCategory = () => {
+    setEditingCategoryId(null);
+    setCategoryForm(blankCategory);
+    setCategoryModalOpen(true);
   };
   const checkBackendHealth = async () => {
     try {
@@ -436,7 +507,7 @@ export default function AdminPanel() {
   const removeProduct = (product) => setDeleteTarget(product);
   const confirmDeleteProduct = async () => { if (!deleteTarget) return; const target = deleteTarget; setDeleteTarget(null); try { await api.delete(`/api/products/${target.id}`); setProducts((list) => list.filter((p) => p.id !== target.id)); setNotice("Product deleted successfully"); } catch (err) { setError(getApiErrorMessage(err, "Could not delete product.")); } };
   const updateOrderStatus = async (order, status) => { try { await api.patch(`/api/admin/orders/${encodeURIComponent(order.order_id)}/status`, { status }); setNotice(`Order ${order.order_id} updated`); await loadAll(); } catch (err) { setError(getApiErrorMessage(err, "Could not update order status.")); } };
-  const signOut = () => { logoutUser(); navigate("/admin/login", { replace: true }); };
+  const signOut = () => { logoutUser(); navigate("/", { replace: true }); };
   const metricCards = [
     { id: "users", label: "Total users", value: metrics.users_count ?? "—", icon: FiUsers, tone: "blue", breakdown: [{ label: "Active", value: metrics.active_users || 0 }, { label: "Inactive", value: metrics.inactive_users || 0 }] },
     { id: "orders", label: "Total orders", value: metrics.orders_count ?? "—", icon: FiShoppingCart, tone: "green", breakdown: metrics.orders_by_status || [] },
@@ -451,14 +522,14 @@ export default function AdminPanel() {
       <aside className={`admin-sidebar ${mobileOpen ? "is-mobile-open" : ""}`}>
         <div className="admin-sidebar-brand"><span className="admin-brand-mark"><FiPlus /></span><span><strong>MediKart</strong><small>OWNER CONSOLE</small></span><button className="admin-mobile-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><FiX /></button></div>
         <div className="admin-sidebar-caption">MANAGEMENT DASHBOARD</div>
-        <nav className="admin-nav">{menu.map((group) => <div className="admin-nav-group" key={group.title}><p>{group.title}</p>{group.items.map(({ id, label, icon: Icon }) => <button key={id} className={`admin-nav-link ${section === id ? "active" : ""}`} onClick={() => { setSection(id); setSearch(""); setMobileOpen(false); }}><Icon /><span>{label}</span>{section === id && <span className="admin-nav-current" />}</button>)}</div>)}</nav>
-        <div className="admin-sidebar-bottom"><div className="admin-sidebar-user"><span className="admin-avatar">{user?.profile_image ? <img src={getAdminAvatarUrl(user.profile_image)} alt="" /> : (user?.name || user?.username || "A").slice(0, 1).toUpperCase()}</span><span><strong>{user?.name || user?.username || "Administrator"}</strong><small>{user?.email || "Owner account"}</small></span></div><button className="admin-logout" onClick={signOut}><FiLogOut /> Sign out</button></div>
+        <nav className="admin-nav">{menu.map((group) => <div className="admin-nav-group" key={group.title}><p>{group.title}</p>{group.items.map(({ id, label, icon: Icon }) => <button key={id} className={`admin-nav-link ${section === id ? "active" : ""}`} onClick={() => { setSection(id); setSearch(""); setMobileOpen(false); adminMainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}><Icon /><span>{label}</span>{section === id && <span className="admin-nav-current" />}</button>)}</div>)}</nav>
+        <div className="admin-sidebar-bottom"><div className="admin-sidebar-user"><span className="admin-avatar">{user?.profile_image ? <img src={getAdminAvatarUrl(user.profile_image)} alt="" /> : (user?.name || user?.username || "A").slice(0, 1).toUpperCase()}</span><span><strong>{user?.name || user?.username || "Administrator"}</strong><small>{user?.email ? maskEmail(user.email) : "Owner account"}</small></span></div><button className="admin-logout" onClick={signOut}><FiLogOut /> Sign out</button></div>
       </aside>
       {mobileOpen && <button className="admin-mobile-scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />}
-      <main className="admin-main">
+      <main className="admin-main" ref={adminMainRef}>
         <header className="admin-topbar"><button className="admin-menu-toggle" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><FiMenu /></button><div className="admin-top-search"><FiSearch /><input aria-label="Search current section" placeholder={`Search ${section === "overview" ? "MediKart Admin" : section}…`} value={search} onChange={(e) => setSearch(e.target.value)} /></div><button className="admin-refresh" onClick={loadAll} disabled={loading}><FiRefreshCw /> <span>Refresh data</span></button><div className="admin-top-user"><span className="admin-avatar">{user?.profile_image ? <img src={getAdminAvatarUrl(user.profile_image)} alt="" /> : (user?.name || "A").slice(0, 1).toUpperCase()}</span><span>{user?.name || "Admin"}</span><FiChevronDown /></div></header>
         <div className="admin-content">
-          <div className="admin-page-heading"><div><p className="admin-kicker">MEDIKART / OWNER</p><h1>{section === "overview" ? "Dashboard" : section === "products" ? "Product management" : section === "inventory" ? "Inventory & stock" : section === "orders" ? "Order management" : section === "deliveries" ? "Delivery management" : section === "customers" ? "Customer management" : section === "sales" ? "Product Sales Analysis" : section === "messages" ? "Customer notifications" : section === "contact-inbox" ? "Contact messages" : section === "password-resets" ? "Password reset requests" : section === "profile" ? "Admin profile" : section === "reviews" ? "Product reviews" : section === "prescriptions" ? "Prescription reviews" : section[0].toUpperCase() + section.slice(1)}</h1><p>{section === "overview" ? "A clear view of your pharmacy business and daily operations." : section === "contact-inbox" ? "Messages submitted by customers from the Contact page." : `View and manage ${section} in your MediKart store.`}</p></div>
+          <div className="admin-page-heading"><div><p className="admin-kicker">MEDIKART / OWNER</p><h1>{section === "overview" ? "Dashboard" : section === "products" ? "Product management" : section === "inventory" ? "Inventory & stock" : section === "orders" ? "Order management" : section === "deliveries" ? "Delivery management" : section === "delivery-register" ? "Delivery Register" : section === "customers" ? "Customer management" : section === "sales" ? "Product Sales Analysis" : section === "messages" ? "Customer notifications" : section === "contact-inbox" ? "Contact messages" : section === "password-resets" ? "Password reset requests" : section === "profile" ? "Admin profile" : section === "reviews" ? "Product reviews" : section === "prescriptions" ? "Prescription reviews" : section[0].toUpperCase() + section.slice(1)}</h1><p>{section === "overview" ? "A clear view of your pharmacy business and daily operations." : section === "contact-inbox" ? "Messages submitted by customers from the Contact page." : section === "delivery-register" ? "Review and approve delivery person registration requests." : `View and manage ${section} in your MediKart store.`}</p></div>
           </div>
           {error && <div className="admin-alert admin-alert-error" role="alert">{error}<button onClick={() => setError("")} aria-label="Dismiss"><FiX /></button></div>}
           {notice && <div className="admin-toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><FiX /></button></div>}
@@ -468,19 +539,20 @@ export default function AdminPanel() {
             {selectedCard && <section className="admin-section-surface admin-breakdown-section" aria-live="polite"><div className="admin-section-header"><div><h2>{selectedCard.label} breakdown</h2><p>Live totals from your MediKart database</p></div><span className="admin-subtle-label">Pie chart</span></div><PieBreakdown title={selectedCard.label} segments={selectedCard.breakdown} /></section>}
             <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiClipboard /> Recent orders</h2><p>Latest orders recorded in MediKart</p></div><button className="admin-text-btn" onClick={() => setSection("orders")}>View all <FiChevronRight /></button></div><OrderTable orders={orders.slice(0, 5)} onStatus={updateOrderStatus} compact /></section>
           </>}
-          {(section === "products" || section === "inventory") && <section className="admin-section-surface"><div className={`admin-section-header admin-products-heading ${section === "inventory" ? "admin-inventory-heading" : ""}`}><div><h2>{section === "products" ? "All products" : "Stock levels"}</h2><p>{section === "inventory" ? `${filteredProducts.length} products` : `${filteredProducts.length} products in the catalogue`}</p></div>{section === "inventory" ? <div className="admin-inventory-controls"><label className="admin-inventory-sort">Sort by sales pace<select aria-label="Sort inventory by sales pace" value={inventorySort} onChange={(event) => setInventorySort(event.target.value)}><option value="fast-to-slow">Fast to slow</option><option value="slow-to-fast">Slow to fast</option><option value="most-sold">Most units sold</option><option value="least-sold">Least units sold</option><option value="product-number-asc">ascending</option></select></label><button className="admin-secondary-btn" type="button" onClick={() => downloadInventoryExcel(sortedInventoryProducts, salesById)} disabled={!sortedInventoryProducts.length}><FiDownload /> Download Excel</button></div> : <button className="admin-primary-btn" onClick={openNewProduct}><FiPlus /> Add product</button>}</div><ProductTable products={section === "inventory" ? sortedInventoryProducts : filteredProducts} salesById={salesById} onView={setSelectedProduct} onEdit={openEditProduct} onDelete={removeProduct} inventoryOnly={section === "inventory"} /></section>}
-          {section === "sales" && <ProductSalesAnalysis products={classifiedProductSales} search={search} thresholds={salesThresholds} onSaveThresholds={saveSalesThresholds} />}
+          {(section === "products" || section === "inventory") && <section className="admin-section-surface"><div className={`admin-section-header admin-products-heading ${section === "inventory" ? "admin-inventory-heading" : ""}`}><div><h2>{section === "products" ? "All products" : "Stock levels"}</h2><p>{section === "inventory" ? `${filteredProducts.length} products` : `${filteredProducts.length} products in the catalogue`}</p></div><div className="admin-inventory-controls">{section === "inventory" && <label className="admin-inventory-sort">Sort by sales pace<select aria-label="Sort inventory by sales pace" value={inventorySort} onChange={(event) => setInventorySort(event.target.value)}><option value="fast-to-slow">Fast to slow</option><option value="slow-to-fast">Slow to fast</option><option value="most-sold">Most units sold</option><option value="least-sold">Least units sold</option><option value="product-number-asc">ascending</option></select></label>}<label className="admin-inventory-sort">Filter by category<select aria-label={`Filter ${section === "inventory" ? "inventory" : "products"} by category`} value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="all">All categories</option>{categoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}</select></label>{section === "inventory" ? <button className="admin-secondary-btn" type="button" onClick={() => downloadInventoryExcel(sortedInventoryProducts, salesById)} disabled={!sortedInventoryProducts.length}><FiDownload /> Download Excel</button> : <button className="admin-primary-btn" onClick={openNewProduct}><FiPlus /> Add product</button>}</div></div><ProductTable products={section === "inventory" ? sortedInventoryProducts : filteredProducts} salesById={salesById} onView={setSelectedProduct} onEdit={openEditProduct} onDelete={removeProduct} inventoryOnly={section === "inventory"} /></section>}
+          {section === "sales" && <ProductSalesAnalysis products={classifiedProductSales.filter((product) => categoryFilter === "all" || String(product.category || "").trim().toLowerCase() === categoryFilter.toLowerCase())} search={search} thresholds={salesThresholds} onSaveThresholds={saveSalesThresholds} categoryFilter={categoryFilter} onCategoryFilter={setCategoryFilter} categoryOptions={categoryOptions} />}
           {section === "orders" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2>All orders</h2><p>Review customer orders and update fulfilment status</p></div></div><OrderTable orders={filteredOrders} onStatus={updateOrderStatus} /></section>}
           {section === "deliveries" && <div className="admin-delivery-panel"><DeliveryDashboard /></div>}
+          {section === "delivery-register" && <DeliveryRegister />}
           {section === "customers" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiUsers /> Store customers</h2><p>{filteredCustomers.length} customer accounts · activate or suspend customer access</p></div></div><CustomerTable customers={filteredCustomers} onSetActive={setCustomerActive} /></section>}
           {section === "messages" && <AdminMessages customers={customers.filter((customer) => customer.is_active)} />}
-          {section === "contact-inbox" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiMail /> Customer messages</h2><p>{contactMessages.length} latest messages · refreshes automatically every 30 seconds</p></div><button className="admin-secondary-btn" type="button" onClick={loadContactMessages}>Refresh</button></div>{contactMessagesError && <p className="admin-alert admin-alert-error" role="alert">{contactMessagesError}</p>}{contactMessages.length === 0 ? <p className="admin-inbox-empty">No customer messages have been received yet.</p> : <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Received</th><th>Customer</th><th>Email</th><th>Phone</th><th>Message</th></tr></thead><tbody>{contactMessages.filter((message) => `${message.name} ${message.email} ${message.phone} ${message.message}`.toLowerCase().includes(search.toLowerCase())).map((message) => <tr key={message.id}><td>{formatOrderDate(message.created_at)}</td><td>{message.name}</td><td><a href={`mailto:${message.email}`}>{message.email}</a></td><td><a href={`tel:${message.phone}`}>{message.phone}</a></td><td className="admin-contact-message">{message.message}</td></tr>)}</tbody></table></div>}</section>}
+          {section === "contact-inbox" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiMail /> Customer messages</h2><p>{contactMessages.length} latest messages · refreshes automatically every 30 seconds</p></div><button className="admin-secondary-btn" type="button" onClick={loadContactMessages}>Refresh</button></div>{contactMessagesError && <p className="admin-alert admin-alert-error" role="alert">{contactMessagesError}</p>}{contactMessages.length === 0 ? <p className="admin-inbox-empty">No customer messages have been received yet.</p> : <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Received</th><th>Customer</th><th>Email</th><th>Phone</th><th>Message</th></tr></thead><tbody>{contactMessages.filter((message) => `${message.name} ${message.email} ${message.phone} ${message.message}`.toLowerCase().includes(search.toLowerCase())).map((message) => <tr key={message.id}><td>{formatOrderDate(message.created_at)}</td><td>{message.name}</td><td>{maskEmail(message.email)}</td><td>{maskPhone(message.phone)}</td><td className="admin-contact-message">{message.message}</td></tr>)}</tbody></table></div>}</section>}
           {section === "password-resets" && <AdminPasswordResetRequests />}
           {section === "profile" && <AdminProfile backendStatus={backendHealth?.status} onProfileUpdated={(updatedProfile) => setUser((current) => ({ ...current, ...updatedProfile }))} />}
           {section === "reviews" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiStar /> Customer product ratings</h2><p>{filteredReviews.length} customer reviews</p></div></div><ReviewTable reviews={filteredReviews} /></section>}
           {section === "prescriptions" && <AdminPrescriptions products={products} />}
           {section === "payments" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiCreditCard /> Payment records</h2><p>{filteredPayments.length} recorded payments · payment records are view-only</p></div></div><PaymentTable payments={filteredPayments} /></section>}
-          {section === "categories" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiTag /> Store categories</h2><p>Changes are reflected in the customer catalogue.</p></div></div><form className="admin-category-form" onSubmit={saveCategory}><label className="admin-field">Category name<input value={categoryForm.name} onChange={(event) => setCategoryForm((current) => ({ ...current, name: event.target.value }))} required maxLength="100" /></label><label className="admin-field">Description<input value={categoryForm.description} onChange={(event) => setCategoryForm((current) => ({ ...current, description: event.target.value }))} /></label><label className="admin-field">Image URL<input value={categoryForm.image} onChange={(event) => setCategoryForm((current) => ({ ...current, image: event.target.value }))} maxLength="500" /></label><div className="admin-category-form-actions"><button className="admin-primary-btn" type="submit" disabled={saving}>{editingCategoryId ? "Save category" : "Add category"}</button>{editingCategoryId && <button className="admin-secondary-btn" type="button" onClick={() => { setEditingCategoryId(null); setCategoryForm(blankCategory); }}>Cancel edit</button>}</div></form><CategoryTable categories={filteredCategories} onEdit={editCategory} onDeactivate={deactivateCategory} onActivate={activateCategory} /></section>}
+          {section === "categories" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiTag /> Store categories</h2><p>Changes are reflected in the customer catalogue.</p></div><button className="admin-primary-btn" type="button" onClick={openNewCategory}><FiPlus /> Add category</button></div><CategoryTable categories={filteredCategories} onEdit={editCategory} onDeactivate={deactivateCategory} onActivate={activateCategory} /></section>}
           {section === "settings" && (
             <section className="admin-section-surface admin-settings-panel">
               <header className="admin-section-header">
@@ -495,7 +567,7 @@ export default function AdminPanel() {
                   <div>
                     <span className="admin-settings-label">Signed-in administrator</span>
                     <strong>{user?.name || user?.username || "Administrator"}</strong>
-                    <small>{user?.email || "Admin account"}</small>
+                    <small>{user?.email ? maskEmail(user.email) : "Admin account"}</small>
                   </div>
                 </article>
                 <article>
@@ -532,6 +604,7 @@ export default function AdminPanel() {
       </main>
       {selectedProduct && <ProductDetailsModal product={selectedProduct} onClose={() => setSelectedProduct(null)} />}
       {deleteTarget && <div className="admin-modal-backdrop"><section className="admin-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="admin-delete-title"><h2 id="admin-delete-title">Delete product?</h2><p>“{deleteTarget.name}” will be removed from the catalogue. This action cannot be undone.</p><div className="admin-modal-actions"><button className="admin-secondary-btn" onClick={() => setDeleteTarget(null)}>Cancel</button><button className="admin-danger-btn" onClick={confirmDeleteProduct}>Delete product</button></div></section></div>}
+      {categoryModalOpen && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeCategoryEditor(); }}><section className="admin-product-modal admin-category-modal" role="dialog" aria-modal="true" aria-labelledby="admin-category-modal-title"><header><div><p className="admin-kicker">STORE CATEGORIES</p><h2 id="admin-category-modal-title">{editingCategoryId !== null ? "Edit category" : "Add category"}</h2><p>{editingCategoryId !== null ? "Update the category details and image." : "Add a category to your customer catalogue."}</p></div><button type="button" className="admin-icon-btn admin-modal-close" onClick={closeCategoryEditor} aria-label="Close">×</button></header><form onSubmit={saveCategory}><div className="admin-form-grid"><label className="admin-field admin-field-wide">Category name<input value={categoryForm.name} onChange={(event) => setCategoryForm((current) => ({ ...current, name: event.target.value }))} required maxLength="100" /></label><label className="admin-field admin-field-wide">Description<textarea rows="3" value={categoryForm.description} onChange={(event) => setCategoryForm((current) => ({ ...current, description: event.target.value }))} /></label><label className="admin-field admin-field-wide">Image URL<input value={categoryForm.image} onChange={(event) => setCategoryForm((current) => ({ ...current, image: event.target.value }))} maxLength="500" /></label><div className="admin-image-preview admin-field-wide">{categoryForm.image ? <img src={getAdminAvatarUrl(categoryForm.image)} alt={`${categoryForm.name || "Category"} preview`} onError={(event) => handleCategoryImageError(event, categoryForm.name)} /> : <img src={categoryImageFallbacks[categoryForm.name.trim().toLowerCase()]} alt={`${categoryForm.name || "Category"} preview`} onError={(event) => { event.currentTarget.hidden = true; }} />}{!categoryImageFallbacks[categoryForm.name.trim().toLowerCase()] && !categoryForm.image && <span className="admin-image-placeholder"><FiTag aria-hidden="true" /></span>}<div><strong>Category image preview</strong><small>{categoryForm.image ? "Preview of the category image." : categoryForm.name.trim() ? "Showing the matching category image when available." : "Add a category name or image URL to preview it."}</small></div></div></div><div className="admin-modal-actions"><button type="button" className="admin-secondary-btn" onClick={closeCategoryEditor}>Cancel</button><button type="submit" className="admin-primary-btn" disabled={saving}>{saving ? "Saving…" : editingCategoryId !== null ? "Save category" : "Add category"}</button></div></form></section></div>}
       {modalOpen && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModalOpen(false); }}><section className="admin-product-modal" role="dialog" aria-modal="true" aria-labelledby="admin-product-modal-title"><header><div><p className="admin-kicker">CATALOGUE</p><h2 id="admin-product-modal-title">{editingId ? "Edit product" : "Add a product"}</h2><p>Enter the product details shown to customers.</p></div><button type="button" className="admin-icon-btn admin-modal-close" onClick={() => setModalOpen(false)} aria-label="Close">×</button></header><form onSubmit={saveProduct}><div className="admin-form-grid">
         <label className="admin-field admin-field-wide">Product name<input name="name" value={form.name} onChange={changeField} required maxLength="255" /></label>
         <label className="admin-field">Brand<input name="brand" value={form.brand} onChange={changeField} maxLength="255" /></label>
@@ -573,31 +646,43 @@ function PieBreakdown({ title, segments, colors: customColors }) {
     0
   );
   let offset = 0;
-  const gradient = positiveSegments.map((segment, index) => {
-    const start = offset;
-    offset += (Number(segment.value) / total) * 100;
-    return `${colors[index % colors.length]} ${start}% ${offset}%`;
-  }).join(", ");
-
+  const chartSegments = positiveSegments.map((segment, index) => {
+    const startAngle = (offset / total) * 360;
+    offset += Number(segment.value);
+    const endAngle = (offset / total) * 360;
+    return {
+      ...segment,
+      color: colors[index % colors.length],
+      startAngle,
+      endAngle,
+    };
+  });
+  const gradient = chartSegments
+    .map(({ color, startAngle, endAngle }) =>
+      `${color} ${(startAngle / 360) * 100}% ${(endAngle / 360) * 100}%`
+    )
+    .join(", ");
   return (
     <div className="admin-pie-layout">
       {total > 0 ? (
-        <div
-          className="admin-pie-chart"
-          role="img"
-          aria-label={`${title} pie chart with a total of ${title === "Total revenue" ? money(total) : total}`}
-          style={{ background: `conic-gradient(${gradient})` }}
-        >
-          <span>{title === "Total revenue" ? money(total) : total}</span>
+        <div className="admin-pie-visual">
+          <div
+            className="admin-pie-chart"
+            role="img"
+            aria-label={`${title} pie chart with a total of ${title === "Total revenue" ? money(total) : total}`}
+            style={{ background: `conic-gradient(${gradient})` }}
+          >
+            <span>{title === "Total revenue" ? money(total) : total}</span>
+          </div>
         </div>
       ) : (
         <p className="admin-pie-empty">No data is available for this chart yet.</p>
       )}
       {total > 0 && (
         <ul className="admin-pie-legend" aria-label={`${title} chart values`}>
-          {positiveSegments.map((segment, index) => (
+          {chartSegments.map((segment) => (
             <li key={segment.label}>
-              <span style={{ backgroundColor: colors[index % colors.length] }} />
+              <span style={{ backgroundColor: segment.color }} />
               <span>{segment.label}</span>
               <strong>
                 {title === "Total revenue" ? money(segment.value) : `${segment.value} (${((Number(segment.value) / total) * 100).toFixed(1)}%)`}
@@ -615,7 +700,7 @@ function ProductTable({ products, salesById, onView, onEdit, onDelete, inventory
   return <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Product</th><th>Category</th><th>Price</th>{inventoryOnly && <th>Total stock</th>}<th>Stock</th>{inventoryOnly && <th>Lifetime sold</th>}<th>Sales pace</th><th>Status</th>{!inventoryOnly && <th>Actions</th>}</tr></thead><tbody>{products.map((p) => {
     const sales = salesById.get(p.id);
     const pace = sales?.sales_speed || "Rarely selling";
-    return <tr key={p.id}><td><div className="admin-product-cell"><img src={getProductImage(p.image, p.name, p.category)} alt={p.name} onError={(event) => handleProductImageError(event, p.name, p.category)} /><span><strong>{p.name}</strong><small>{p.brand || `Product #${p.id}`}</small></span></div></td><td>{p.category || "—"}</td><td><strong>{money(p.discount_price ?? p.price)}</strong>{p.discount_price != null && <small className="admin-old-price">{money(p.price)}</small>}</td>{inventoryOnly && <td>{sales?.total_stock ?? (Number(p.stock || 0) + (sales?.lifetime_units_sold || 0))}</td>}<td><span className={`admin-stock ${p.stock <= 10 ? "low" : "in"}`}>{p.stock} units</span></td>{inventoryOnly && <td>{getLifetimeUnitsSold(sales || p)}</td>}<td><span className={`admin-sales-pace ${pace.toLowerCase().replace(" ", "-")}`}>{pace}</span></td><td><span className={`admin-status ${p.is_active ? "active" : "inactive"}`}>{p.is_active ? "Active" : "Inactive"}</span></td>{!inventoryOnly && <td><div className="admin-row-actions"><button onClick={() => onView(p)} aria-label={`View details for ${p.name}`} title="View product details"><FiInfo /><span>Info</span></button><button onClick={() => onEdit(p)} aria-label={`Edit ${p.name}`} title="Edit product"><FiEdit2 /><span>Edit</span></button><button className="danger" onClick={() => onDelete(p)} aria-label={`Delete ${p.name}`} title="Delete product"><FiTrash2 /><span>Delete</span></button></div></td>}</tr>;
+    return <tr key={p.id}><td><div className="admin-product-cell"><img src={getProductImage(p.image, p.name, p.category)} alt={p.name} onError={(event) => handleProductImageError(event, p.name, p.category)} /><span><strong>{p.name}</strong><small>{p.brand || `Sr. No. ${p.id}`}</small></span></div></td><td>{p.category || "—"}</td><td><strong>{money(p.discount_price ?? p.price)}</strong>{p.discount_price != null && <small className="admin-old-price">{money(p.price)}</small>}</td>{inventoryOnly && <td>{sales?.total_stock ?? (Number(p.stock || 0) + (sales?.lifetime_units_sold || 0))}</td>}<td><span className={`admin-stock ${p.stock <= 10 ? "low" : "in"}`}>{p.stock} units</span></td>{inventoryOnly && <td>{getLifetimeUnitsSold(sales || p)}</td>}<td><span className={`admin-sales-pace ${pace.toLowerCase().replace(" ", "-")}`}>{pace}</span></td><td><span className={`admin-status ${p.is_active ? "active" : "inactive"}`}>{p.is_active ? "Active" : "Inactive"}</span></td>{!inventoryOnly && <td><div className="admin-row-actions"><button onClick={() => onView(p)} aria-label={`View details for ${p.name}`} title="View product details"><FiInfo /><span>Info</span></button><button onClick={() => onEdit(p)} aria-label={`Edit ${p.name}`} title="Edit product"><FiEdit2 /><span>Edit</span></button><button className="danger" onClick={() => onDelete(p)} aria-label={`Delete ${p.name}`} title="Delete product"><FiTrash2 /><span>Delete</span></button></div></td>}</tr>;
   })}{!products.length && <tr><td colSpan={columnCount} className="admin-empty">No matching products found.</td></tr>}</tbody></table></div>;
 }
 
@@ -629,7 +714,7 @@ function ProductDetailsModal({ product, onClose }) {
   }, [onClose]);
 
   const details = [
-    ["Product ID", product.id],
+    ["Sr. No.", product.id],
     ["Name", product.name],
     ["Brand", product.brand],
     ["Category", product.category],
@@ -671,7 +756,15 @@ function ProductDetailsModal({ product, onClose }) {
     </div>
   );
 }
-function ProductSalesAnalysis({ products, search, thresholds, onSaveThresholds }) {
+function ProductSalesAnalysis({
+  products,
+  search,
+  thresholds,
+  onSaveThresholds,
+  categoryFilter,
+  onCategoryFilter,
+  categoryOptions,
+}) {
   const [tableSearch, setTableSearch] = useState("");
   const [classificationFilter, setClassificationFilter] = useState("all");
   const [sortBy, setSortBy] = useState("lifetime_units_sold-desc");
@@ -738,6 +831,7 @@ function ProductSalesAnalysis({ products, search, thresholds, onSaveThresholds }
           <div className="admin-sales-table-controls">
             <label className="admin-sales-search"><FiSearch /><input aria-label="Search sales analysis products" placeholder="Search products" value={tableSearch} onChange={(event) => setTableSearch(event.target.value)} /></label>
             <label className="admin-inventory-sort">Classification<select aria-label="Filter by sales classification" value={classificationFilter} onChange={(event) => setClassificationFilter(event.target.value)}><option value="all">All classifications</option>{classifications.map((classification) => <option key={classification} value={classification}>{classification}</option>)}</select></label>
+            <label className="admin-inventory-sort">Filter by category<select aria-label="Filter sales analysis by category" value={categoryFilter} onChange={(event) => onCategoryFilter(event.target.value)}><option value="all">All categories</option>{categoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}</select></label>
             <label className="admin-inventory-sort">Sort by<select aria-label="Sort product sales analysis" value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="lifetime_units_sold-desc">Lifetime sold: high to low</option><option value="lifetime_units_sold-asc">Lifetime sold: low to high</option><option value="units_sold_7d-desc">7-day sales: high to low</option><option value="stock-asc">Stock: low to high</option><option value="last_purchase_date-desc">Last purchase: newest</option><option value="name-asc">Product name</option></select></label>
           </div>
         </div>
@@ -807,13 +901,40 @@ function ReviewTable({ reviews }) {
   return <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Customer</th><th>Product</th><th>Rating</th><th>Review</th><th>Date</th></tr></thead><tbody>{reviews.map((review) => <tr key={review.id}><td>{review.name}</td><td>{review.product}</td><td><span className="admin-rating">★ {review.rating}/5</span></td><td>{review.review}</td><td>{formatOrderDate(review.created_at)}</td></tr>)}{!reviews.length && <tr><td colSpan="5" className="admin-empty">No customer product reviews yet.</td></tr>}</tbody></table></div>;
 }
 function CustomerTable({ customers, onSetActive }) {
-  return <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Customer</th><th>Phone</th><th>Joined</th><th>Orders</th><th>Account</th><th>Access</th></tr></thead><tbody>{customers.map((customer) => <tr key={customer.id}><td><div className="admin-customer-cell"><strong>{customer.name}</strong><small>{customer.email}</small></div></td><td>{customer.phone || "—"}</td><td>{formatOrderDate(customer.created_at)}</td><td>{customer.orders_count}</td><td><span className={`admin-status ${customer.is_active ? "active" : "inactive"}`}>{customer.is_active ? "Active" : "Inactive"}</span></td><td><button className={`admin-secondary-btn admin-access-btn ${customer.is_active ? "is-suspend" : "is-activate"}`} onClick={() => onSetActive(customer, !customer.is_active)}>{customer.is_active ? "Suspend access" : "Restore access"}</button></td></tr>)}{!customers.length && <tr><td colSpan="6" className="admin-empty">No customer accounts match this search.</td></tr>}</tbody></table></div>;
+  return <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Customer</th><th>Phone</th><th>Joined</th><th>Orders</th><th>Account</th><th>Access</th></tr></thead><tbody>{customers.map((customer) => <tr key={customer.id}><td><div className="admin-customer-cell"><strong>{customer.name}</strong><small>{maskEmail(customer.email)}</small></div></td><td>{maskPhone(customer.phone)}</td><td>{formatOrderDate(customer.created_at)}</td><td>{customer.orders_count}</td><td><span className={`admin-status ${customer.is_active ? "active" : "inactive"}`}>{customer.is_active ? "Active" : "Inactive"}</span></td><td><button className={`admin-secondary-btn admin-access-btn ${customer.is_active ? "is-suspend" : "is-activate"}`} onClick={() => onSetActive(customer, !customer.is_active)}>{customer.is_active ? "Suspend access" : "Restore access"}</button></td></tr>)}{!customers.length && <tr><td colSpan="6" className="admin-empty">No customer accounts match this search.</td></tr>}</tbody></table></div>;
 }
 function PaymentTable({ payments }) {
   return <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Order</th><th>Customer</th><th>Amount</th><th>Method</th><th>Transaction</th><th>Payment status</th><th>Payment date</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment.id}><td><strong>{payment.order_id}</strong></td><td>{payment.customer_name || "—"}</td><td>{money(payment.amount)}</td><td>{payment.method}</td><td>{payment.transaction_id || "—"}</td><td><span className={`admin-status ${String(payment.status).toLowerCase()}`}>{payment.status}</span></td><td>{formatOrderDate(payment.created_at)}</td></tr>)}{!payments.length && <tr><td colSpan="7" className="admin-empty">No payment records yet. Payment records will appear here after customers check out.</td></tr>}</tbody></table></div>;
 }
 function CategoryTable({ categories, onEdit, onDeactivate, onActivate }) {
-  return <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Category</th><th>Description</th><th>Image</th><th>Status</th><th>Actions</th></tr></thead><tbody>{categories.map((category) => <tr key={category.id}><td><strong>{category.name}</strong></td><td>{category.description || "—"}</td><td>{category.image ? <a href={category.image} target="_blank" rel="noreferrer">View image</a> : "—"}</td><td><span className={`admin-status ${category.is_active ? "active" : "inactive"}`}>{category.is_active ? "Active" : "Inactive"}</span></td><td><div className="admin-row-actions"><button onClick={() => onEdit(category)} aria-label={`Edit ${category.name}`}><FiEdit2 /><span>Edit</span></button>{category.is_active ? <button className="danger" onClick={() => onDeactivate(category)} aria-label={`Deactivate ${category.name}`}><FiTrash2 /><span>Deactivate</span></button> : <button onClick={() => onActivate(category)} aria-label={`Activate ${category.name}`}><FiPlus /><span>Activate</span></button>}</div></td></tr>)}{!categories.length && <tr><td colSpan="5" className="admin-empty">No categories found. Use the form above to add one.</td></tr>}</tbody></table></div>;
+  return (
+    <div className="admin-table-scroll">
+      <table className="admin-table">
+        <thead><tr><th>Category</th><th>Description</th><th>Image</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          {categories.map((category) => {
+            const fallbackImage = categoryImageFallbacks[String(category.name || "").trim().toLowerCase()];
+            const imageSource = category.image ? getAdminAvatarUrl(category.image) : fallbackImage;
+            return (
+              <tr key={category.id}>
+                <td><strong>{category.name}</strong></td>
+                <td>{category.description || "—"}</td>
+                <td>
+                  <span className="admin-category-image-cell">
+                    <FiTag aria-hidden="true" />
+                    {imageSource && <img className="admin-category-thumbnail" src={imageSource} alt={category.name} onError={(event) => handleCategoryImageError(event, category.name)} />}
+                  </span>
+                </td>
+                <td><span className={`admin-status ${category.is_active ? "active" : "inactive"}`}>{category.is_active ? "Active" : "Inactive"}</span></td>
+                <td><div className="admin-row-actions"><button onClick={() => onEdit(category)} aria-label={`Edit ${category.name}`}><FiEdit2 /><span>Edit</span></button>{category.is_active ? <button className="danger" onClick={() => onDeactivate(category)} aria-label={`Deactivate ${category.name}`}><FiTrash2 /><span>Deactivate</span></button> : <button onClick={() => onActivate(category)} aria-label={`Activate ${category.name}`}><FiPlus /><span>Activate</span></button>}</div></td>
+              </tr>
+            );
+          })}
+          {!categories.length && <tr><td colSpan="5" className="admin-empty">No categories found. Use the Add category button to create one.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 function OrderTable({ orders, onStatus, compact }) {
   return <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Order ID</th><th>Customer</th><th>Amount</th><th>Order date & time (IST)</th><th>Status</th><th>Update status</th></tr></thead><tbody>{orders.map((o) => <tr key={o.id}><td><strong>{o.order_id}</strong></td><td>{o.customer_name || `Customer #${o.user_id || "—"}`}</td><td>{money(o.total_amount)}</td><td>{formatOrderDate(o.created_at)}</td><td><span className={`admin-status ${String(o.status).toLowerCase()}`}>{o.status}</span></td><td><select aria-label={`Update status for ${o.order_id}`} value={o.status} onChange={(e) => onStatus(o, e.target.value)} disabled={["Delivered", "Cancelled"].includes(o.status)}><option value={o.status}>{o.status}</option>{({ "Order Confirmed": ["Processing", "Cancelled"], Pending: ["Processing", "Cancelled"], Processing: ["Shipped", "Cancelled"], Shipped: ["Delivered"] })[o.status]?.map((s) => <option key={s} value={s}>{s}</option>)}</select></td></tr>)}{!orders.length && <tr><td colSpan="6" className="admin-empty">{compact ? "No recent orders to display." : "No orders found."}</td></tr>}</tbody></table></div>;

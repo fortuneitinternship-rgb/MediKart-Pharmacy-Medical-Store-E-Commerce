@@ -1,9 +1,11 @@
 import React, { useState } from "react";
 import { FaUser, FaBell, FaLock, FaGlobe, FaMoon, FaShoppingBag, FaHeart, FaMapMarkerAlt, FaSignOutAlt, } from "react-icons/fa";
+import { useNavigate } from "react-router-dom";
 import "./Settings.css";
 import { logoutUser } from "../../api/loginApi";
 
 const Settings = () => {
+  const navigate = useNavigate();
   const [notifications, setNotifications] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
   const [orderUpdates, setOrderUpdates] = useState(true);
@@ -11,7 +13,7 @@ const Settings = () => {
   const handleLogout = () => {
     logoutUser();
     alert("Logged out successfully!");
-    window.location.href = "/login";
+    navigate("/", { replace: true });
   };
 
   return (

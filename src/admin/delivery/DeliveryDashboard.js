@@ -2,14 +2,15 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { deliveryApi } from "../services/deliveryApi";
 import { getApiErrorMessage } from "../../services/api";
+import { maskPhone } from "../../utils/maskContactDetails";
 import "./Delivery.css";
 
 const nextStatuses = {
     Pending: ["Confirmed", "Failed", "Cancelled"],
     Confirmed: ["Packed", "Failed", "Cancelled"],
     Packed: ["Shipped", "Failed", "Cancelled"],
-    Shipped: ["Out for Delivery", "Failed", "Cancelled"],
-    "Out for Delivery": ["Delivered", "Failed", "Cancelled"],
+    Shipped: ["Failed", "Cancelled"],
+    "Out for Delivery": ["Failed", "Cancelled"],
     Delivered: [],
     Failed: ["Returned", "Cancelled"],
     Returned: [],
@@ -24,19 +25,23 @@ export default function DeliveryDashboard() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [assignments, setAssignments] = useState({});
+    const [agents, setAgents] = useState([]);
+    const [notice, setNotice] = useState("");
 
     const loadData = useCallback(async () => {
         try {
             setLoading(true);
             setError("");
 
-            const [statistics, records] = await Promise.all([
+            const [statistics, records, deliveryAgents] = await Promise.all([
                 deliveryApi.getStats(),
                 deliveryApi.getAll(search, status),
+                deliveryApi.getAgents(),
             ]);
 
             setStats(statistics);
             setDeliveries(records);
+            setAgents(deliveryAgents);
         } catch (err) {
             setError(getApiErrorMessage(err, "Unable to load delivery records."));
         } finally {
@@ -57,14 +62,11 @@ export default function DeliveryDashboard() {
         }
     };
 
-    const updateAssignment = (item, field, value) => {
+    const updateAssignment = (item, value) => {
         setAssignments((current) => ({
             ...current,
             [item.id]: {
-                delivery_person: item.delivery_person || "",
-                delivery_phone: item.delivery_phone || "",
-                ...current[item.id],
-                [field]: value,
+                delivery_agent_id: value,
             },
         }));
     };
@@ -72,10 +74,9 @@ export default function DeliveryDashboard() {
     const saveAssignment = async (item) => {
         try {
             await deliveryApi.update(item.id, {
-                delivery_person:
-                    assignments[item.id]?.delivery_person ?? item.delivery_person ?? "",
-                delivery_phone:
-                    assignments[item.id]?.delivery_phone ?? item.delivery_phone ?? "",
+                delivery_agent_id: assignments[item.id]?.delivery_agent_id
+                    ? Number(assignments[item.id].delivery_agent_id)
+                    : null,
             });
             setAssignments((current) => {
                 const next = { ...current };
@@ -85,6 +86,16 @@ export default function DeliveryDashboard() {
             await loadData();
         } catch (err) {
             setError(getApiErrorMessage(err, "Unable to save delivery assignment."));
+        }
+    };
+
+    const sendOTP = async (item) => {
+        try {
+            const result = await deliveryApi.sendOTP(item.id);
+            setNotice(result.message);
+            await loadData();
+        } catch (err) {
+            setError(getApiErrorMessage(err, "Unable to send delivery code."));
         }
     };
 
@@ -142,6 +153,7 @@ export default function DeliveryDashboard() {
             </div>
 
             {error && <p className="delivery-error">{error}</p>}
+            {notice && <p className="delivery-notice" role="status">{notice}</p>}
 
             {loading ? (
                 <p>Loading deliveries...</p>
@@ -168,25 +180,24 @@ export default function DeliveryDashboard() {
                                     <td>{item.customer_name || "N/A"}</td>
                                     <td>{item.tracking_id}</td>
                                     <td>
-                                        <input
+                                        <select
                                             aria-label={`Delivery partner for ${item.order_number || item.order_id}`}
-                                            value={assignments[item.id]?.delivery_person ?? item.delivery_person ?? ""}
+                                            value={assignments[item.id]?.delivery_agent_id
+                                                ?? item.delivery_agent_id
+                                                ?? ""}
                                             onChange={(event) =>
-                                                updateAssignment(item, "delivery_person", event.target.value)
+                                                updateAssignment(item, event.target.value)
                                             }
-                                            placeholder="Assign partner"
-                                        />
+                                        >
+                                            <option value="">Unassigned</option>
+                                            {agents.map((agent) => (
+                                                <option key={agent.id} value={agent.id}>
+                                                    {agent.name}
+                                                </option>
+                                            ))}
+                                        </select>
                                     </td>
-                                    <td>
-                                        <input
-                                            aria-label={`Delivery phone for ${item.order_number || item.order_id}`}
-                                            value={assignments[item.id]?.delivery_phone ?? item.delivery_phone ?? ""}
-                                            onChange={(event) =>
-                                                updateAssignment(item, "delivery_phone", event.target.value)
-                                            }
-                                            placeholder="Phone"
-                                        />
-                                    </td>
+                                    <td>{maskPhone(item.delivery_phone)}</td>
 
                                     <td>
                                         <span className={`delivery-badge ${item.status.toLowerCase().replaceAll(" ", "-")
@@ -214,6 +225,17 @@ export default function DeliveryDashboard() {
                                             onClick={() => saveAssignment(item)}
                                         >
                                             Save assignment
+                                        </button>
+                                        <button
+                                            className="send-delivery-otp"
+                                            disabled={
+                                                !(assignments[item.id]?.delivery_agent_id
+                                                    ?? item.delivery_agent_id)
+                                                || !["Shipped", "Out for Delivery"].includes(item.status)
+                                            }
+                                            onClick={() => sendOTP(item)}
+                                        >
+                                            Send customer OTP
                                         </button>
                                     </td>
                                 </tr>

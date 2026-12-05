@@ -23,6 +23,7 @@ import {
 
 import "./MobileMenu.css";
 import logo from "../../assets/Medikart-logo.png";
+import { logoutUser } from "../../api/loginApi";
 
 function MobileMenu() {
   const [isOpen, setIsOpen] = useState(false);
@@ -83,15 +84,12 @@ function MobileMenu() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("user");
-
+    logoutUser();
     setUser(null);
-
-    window.dispatchEvent(new Event("userUpdated"));
 
     closeMenu();
 
-    navigate("/login");
+    navigate("/", { replace: true });
   };
 
   const goTo = (path) => {

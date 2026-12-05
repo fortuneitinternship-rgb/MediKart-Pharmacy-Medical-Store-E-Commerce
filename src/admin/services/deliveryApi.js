@@ -13,6 +13,49 @@ export const deliveryApi = {
         return response.data;
     },
 
+    getAgents: async () => {
+        const response = await api.get("/api/admin/deliveries/agents");
+        return response.data;
+    },
+
+    getRegistrations: async (status = "Pending", search = "") => {
+        const response = await api.get("/api/admin/deliveries/registrations", {
+            params: { status, search },
+        });
+        return response.data;
+    },
+
+    approveRegistration: async (id) => {
+        const response = await api.post(
+            `/api/admin/deliveries/registrations/${id}/approve`,
+        );
+        return response.data;
+    },
+
+    rejectRegistration: async (id) => {
+        const response = await api.post(
+            `/api/admin/deliveries/registrations/${id}/reject`,
+        );
+        return response.data;
+    },
+
+    blockAgent: async (id) => {
+        const response = await api.post(
+            `/api/admin/deliveries/registrations/${id}/block`,
+        );
+        return response.data;
+    },
+
+    createAgent: async (data) => {
+        const response = await api.post("/api/admin/deliveries/agents", data);
+        return response.data;
+    },
+
+    sendOTP: async (id) => {
+        const response = await api.post(`/api/admin/deliveries/${id}/send-otp`);
+        return response.data;
+    },
+
     getById: async (id) => {
         const response = await api.get(`/api/admin/deliveries/${id}`);
         return response.data;

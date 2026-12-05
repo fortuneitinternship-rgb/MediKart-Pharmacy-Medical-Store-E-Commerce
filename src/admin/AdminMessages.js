@@ -1,5 +1,6 @@
 import { useState } from "react";
 import api, { getApiErrorMessage } from "../services/api";
+import { maskEmail } from "../utils/maskContactDetails";
 
 export default function AdminMessages({ customers }) {
   const [recipient, setRecipient] = useState("");
@@ -48,7 +49,7 @@ export default function AdminMessages({ customers }) {
             <option value="">Select a customer</option>
             {customers.map((customer) => (
               <option key={customer.id} value={customer.id}>
-                {customer.name} ({customer.email})
+                {customer.name} ({maskEmail(customer.email)})
               </option>
             ))}
             <option value="all">All active customers</option>

@@ -4,6 +4,17 @@
   gap: 18px;
 }
 
+.adminLoginLink {
+  color: #1769d1;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.adminLoginLink:hover {
+  text-decoration: underline;
+}
+
 .wishlistBtn,
 .cartBtn,
 .accountBtn {

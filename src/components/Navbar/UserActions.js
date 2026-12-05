@@ -425,6 +425,10 @@ function UserActions() {
           )}
 
         </div>
+
+        <Link to="/admin/login" className={styles.adminLoginLink}>
+          Admin
+        </Link>
       </div>
 
       {/* ==========================================

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api, { getApiErrorMessage } from "../services/api";
 import "./AdminProfile.css";
+import { maskEmail, maskPhone } from "../utils/maskContactDetails";
 
 const emptyProfile = { full_name: "", email: "", phone: "", profile_image: "" };
 const emptyPassword = {
@@ -26,6 +27,7 @@ export default function AdminProfile({ backendStatus, onProfileUpdated }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [profileBackendStatus, setProfileBackendStatus] = useState("");
+  const [showContactDetails, setShowContactDetails] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -86,6 +88,7 @@ export default function AdminProfile({ backendStatus, onProfileUpdated }) {
         email: data.email,
         profile_image: data.profile_image || "",
       });
+      setShowContactDetails(false);
       setNotice("Administrator profile updated.");
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, "Could not update your profile."));
@@ -204,8 +207,9 @@ export default function AdminProfile({ backendStatus, onProfileUpdated }) {
                   autoComplete="email"
                   onChange={(event) => setProfile((current) => ({ ...current, email: event.target.value }))}
                   required
-                  type="email"
-                  value={profile.email}
+                  readOnly={!showContactDetails}
+                  type={showContactDetails ? "email" : "text"}
+                  value={showContactDetails ? profile.email : maskEmail(profile.email)}
                 />
               </label>
               <label className="admin-field">
@@ -213,10 +217,22 @@ export default function AdminProfile({ backendStatus, onProfileUpdated }) {
                 <input
                   autoComplete="tel"
                   onChange={(event) => setProfile((current) => ({ ...current, phone: event.target.value }))}
-                  value={profile.phone}
+                  inputMode="numeric"
+                  maxLength={10}
+                  pattern="[0-9]{10}"
+                  placeholder="10-digit number"
+                  readOnly={!showContactDetails}
+                  value={showContactDetails ? profile.phone : maskPhone(profile.phone)}
                 />
               </label>
               <div className="admin-profile-form-actions">
+                <button
+                  className="admin-secondary-btn"
+                  type="button"
+                  onClick={() => setShowContactDetails((visible) => !visible)}
+                >
+                  {showContactDetails ? "Hide contact details" : "Show/edit contact details"}
+                </button>
                 <button className="admin-primary-btn" disabled={savingProfile} type="submit">
                   {savingProfile ? "Saving profile..." : "Save profile"}
                 </button>

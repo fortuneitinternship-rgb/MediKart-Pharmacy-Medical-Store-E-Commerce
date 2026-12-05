@@ -21,6 +21,7 @@ import {
 import { getApiErrorMessage } from "../../services/api";
 import { getProductImage } from "../../utils/productImage";
 import { payForOrder } from "../../utils/payment";
+import { getReviews, submitReview } from "../../api/submissionsApi";
 
 // --------------------------------------------------
 // MOCKS
@@ -58,6 +59,11 @@ jest.mock("../../utils/productImage", () => ({
 
 jest.mock("../../utils/payment", () => ({
   payForOrder: jest.fn(),
+}));
+
+jest.mock("../../api/submissionsApi", () => ({
+  getReviews: jest.fn(),
+  submitReview: jest.fn(),
 }));
 
 // --------------------------------------------------
@@ -219,6 +225,9 @@ beforeEach(() => {
     status: "Pending",
     transaction_id: "",
   });
+
+  getReviews.mockResolvedValue([]);
+  submitReview.mockResolvedValue({ id: 1 });
 });
 
 afterEach(() => {
@@ -778,7 +787,57 @@ describe("Checkout order placement", () => {
       })
     ).toBeInTheDocument();
 
+    expect(
+      screen.getByRole("dialog", {
+        name: /customer ratings & reviews/i,
+      })
+    ).toBeInTheDocument();
     expect(createCheckoutOrder).toHaveBeenCalledTimes(1);
+  });
+
+  test("closes the review popup and can reopen it from order success", async () => {
+    renderCheckout();
+    await placeTestOrder();
+
+    await screen.findByRole("dialog", {
+      name: /customer ratings & reviews/i,
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /close review dialog/i })
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /rate your purchase/i })
+    );
+
+    expect(
+      screen.getByRole("dialog", {
+        name: /customer ratings & reviews/i,
+      })
+    ).toBeInTheDocument();
+  });
+
+  test("submits a review for the product in the completed order", async () => {
+    renderCheckout();
+    await placeTestOrder();
+
+    fireEvent.change(screen.getByLabelText(/your review/i), {
+      target: { value: "Excellent product" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /submit rating/i })
+    );
+
+    await screen.findByText(/your review has been submitted/i);
+    expect(submitReview).toHaveBeenCalledWith({
+      product: "Test item",
+      product_id: 1,
+      rating: 5,
+      review: "Excellent product",
+    });
   });
 
   test("sends correct order information", async () => {

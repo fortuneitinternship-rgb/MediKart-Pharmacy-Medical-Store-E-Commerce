@@ -91,6 +91,13 @@
   border-radius: 50%;
 }
 
+.admin-pie-visual {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  flex: 0 0 172px;
+}
+
 .admin-pie-chart::before {
   content: "";
   position: absolute;

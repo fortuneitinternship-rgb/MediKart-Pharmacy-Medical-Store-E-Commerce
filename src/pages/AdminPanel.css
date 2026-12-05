@@ -1133,6 +1133,47 @@
     box-shadow: 0 18px 55px rgba(0, 0, 0, .2)
 }
 
+.admin-category-modal {
+    width: min(100%, 600px)
+}
+
+.admin-category-modal .admin-image-preview img {
+    width: 72px;
+    height: 72px;
+}
+
+.admin-category-thumbnail {
+    display: block;
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+    border: 1px solid var(--admin-border);
+    border-radius: 8px;
+    background: #fff;
+}
+
+.admin-category-image-cell {
+    display: grid;
+    width: 76px;
+    height: 76px;
+    place-items: center;
+    position: relative;
+    overflow: hidden;
+    border-radius: 8px;
+    background: #f7f9fc;
+    color: #8a98ab;
+}
+
+.admin-category-image-cell>svg {
+    width: 22px;
+    height: 22px;
+}
+
+.admin-category-image-cell>img {
+    position: absolute;
+    inset: 5px;
+}
+
 .admin-product-modal>header {
     padding: 20px 24px 16px;
     border-bottom: 1px solid var(--admin-border);

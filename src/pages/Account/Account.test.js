@@ -116,12 +116,12 @@ describe("Account", () => {
         });
     });
 
-    test("logs out and navigates to login", () => {
+    test("logs out and returns to the role selection page", () => {
         render(<Account />);
         fireEvent.click(screen.getByRole("button", { name: /logout/i }));
 
         expect(logoutUser).toHaveBeenCalled();
-        expect(mockNavigate).toHaveBeenCalledWith("/login");
+        expect(mockNavigate).toHaveBeenCalledWith("/", { replace: true });
     });
 
     test("cleans up account event listeners on unmount", () => {

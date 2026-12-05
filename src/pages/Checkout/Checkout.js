@@ -12,6 +12,7 @@ import {
 import { getApiErrorMessage } from "../../services/api";
 import { getProductImage } from "../../utils/productImage";
 import { payForOrder } from "../../utils/payment";
+import { getReviews, submitReview } from "../../api/submissionsApi";
 
 import "./Checkout.css";
 
@@ -75,6 +76,226 @@ function normalizeItem(item = {}) {
     };
 }
 
+function OrderReviewModal({ items, onClose }) {
+    const reviewableItems = items.filter((item) =>
+        Number.isFinite(Number(item.product_id))
+    );
+    const [selectedProductId, setSelectedProductId] = useState(
+        String(reviewableItems[0]?.product_id ?? "")
+    );
+    const [rating, setRating] = useState("5");
+    const [review, setReview] = useState("");
+    const [reviews, setReviews] = useState([]);
+    const [error, setError] = useState("");
+    const [success, setSuccess] = useState("");
+    const [loadingReviews, setLoadingReviews] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const product = reviewableItems.find(
+        (item) => String(item.product_id) === selectedProductId
+    );
+    const productId = product?.product_id;
+
+    useEffect(() => {
+        if (!productId) return undefined;
+        let active = true;
+        setLoadingReviews(true);
+        setError("");
+
+        getReviews({ product_id: Number(productId) })
+            .then((result) => {
+                if (active) setReviews(result);
+            })
+            .catch((requestError) => {
+                if (active) {
+                    setError(
+                        getApiErrorMessage(
+                            requestError,
+                            "Customer reviews could not be loaded."
+                        )
+                    );
+                }
+            })
+            .finally(() => {
+                if (active) setLoadingReviews(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [productId]);
+
+    useEffect(() => {
+        const handleEscape = (event) => {
+            if (event.key === "Escape" && !submitting) onClose();
+        };
+        document.addEventListener("keydown", handleEscape);
+        return () => document.removeEventListener("keydown", handleEscape);
+    }, [onClose, submitting]);
+
+    const handleSubmit = async (event) => {
+        event.preventDefault();
+        if (!product) return;
+        setError("");
+        setSuccess("");
+        setSubmitting(true);
+
+        try {
+            const savedReview = await submitReview({
+                product: product.name,
+                product_id: Number(product.product_id),
+                rating: Number(rating),
+                review: review.trim(),
+            });
+            setReview("");
+            setRating("5");
+            setSuccess("Thank you! Your review has been submitted.");
+
+            try {
+                setReviews(
+                    await getReviews({
+                        product_id: Number(product.product_id),
+                    })
+                );
+            } catch (refreshError) {
+                console.error(
+                    "Review was submitted but the review list could not refresh:",
+                    refreshError
+                );
+                if (savedReview) {
+                    setReviews((current) => [savedReview, ...current]);
+                }
+            }
+        } catch (submitError) {
+            setError(
+                getApiErrorMessage(
+                    submitError,
+                    "Unable to submit your product review."
+                )
+            );
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    return (
+        <div
+            className="checkout-review-backdrop"
+            onMouseDown={(event) => {
+                if (event.target === event.currentTarget && !submitting) {
+                    onClose();
+                }
+            }}
+        >
+            <section
+                className="checkout-review-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="checkout-review-title"
+            >
+                <button
+                    className="checkout-review-close"
+                    type="button"
+                    aria-label="Close review dialog"
+                    onClick={onClose}
+                    disabled={submitting}
+                >
+                    ×
+                </button>
+                <p className="checkout-review-order-success">
+                    <span aria-hidden="true">✓</span>
+                    Order placed successfully!
+                </p>
+                <h2 id="checkout-review-title">Customer ratings &amp; reviews</h2>
+                <p className="checkout-review-intro">
+                    How was your order? Share a rating and review.
+                </p>
+
+                {reviewableItems.length > 1 && (
+                    <label className="checkout-review-field">
+                        Product
+                        <select
+                            value={selectedProductId}
+                            onChange={(event) => {
+                                setSelectedProductId(event.target.value);
+                                setSuccess("");
+                            }}
+                        >
+                            {reviewableItems.map((item) => (
+                                <option
+                                    key={item.product_id}
+                                    value={item.product_id}
+                                >
+                                    {item.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+
+                {product ? (
+                    <>
+                        <form
+                            className="checkout-review-form"
+                            onSubmit={handleSubmit}
+                        >
+                            <label className="checkout-review-field">
+                                Your rating
+                                <select
+                                    value={rating}
+                                    onChange={(event) => setRating(event.target.value)}
+                                >
+                                    {[5, 4, 3, 2, 1].map((value) => (
+                                        <option key={value} value={value}>
+                                            {value} star{value === 1 ? "" : "s"}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label className="checkout-review-field">
+                                Your review
+                                <textarea
+                                    value={review}
+                                    onChange={(event) => setReview(event.target.value)}
+                                    maxLength={5000}
+                                    rows={4}
+                                    required
+                                />
+                            </label>
+                            {error && <p className="checkout-review-error" role="alert">{error}</p>}
+                            {success && <p className="checkout-review-success" role="status">{success}</p>}
+                            <button type="submit" disabled={submitting}>
+                                {submitting ? "Submitting..." : "Submit rating"}
+                            </button>
+                        </form>
+
+                        <div className="checkout-review-list">
+                            {loadingReviews ? (
+                                <p role="status">Loading reviews...</p>
+                            ) : reviews.length ? (
+                                reviews.map((entry) => (
+                                    <article key={entry.id}>
+                                        <strong>{entry.name}</strong>
+                                        <span aria-label={`${entry.rating} out of 5 stars`}>
+                                            {"★".repeat(Number(entry.rating) || 0)}
+                                        </span>
+                                        <p>{entry.review}</p>
+                                    </article>
+                                ))
+                            ) : (
+                                <p>No customer reviews yet. Be the first to rate this product.</p>
+                            )}
+                        </div>
+                    </>
+                ) : (
+                    <p className="checkout-review-error" role="alert">
+                        No ordered product is available to review.
+                    </p>
+                )}
+            </section>
+        </div>
+    );
+}
+
 export default function Checkout() {
     const navigate = useNavigate();
     const location = useLocation();
@@ -106,6 +327,7 @@ export default function Checkout() {
 
     const [error, setError] = useState("");
     const [order, setOrder] = useState(null);
+    const [showReviewModal, setShowReviewModal] = useState(false);
     const [paymentNotice, setPaymentNotice] = useState("");
 
     // PAYMENT STATES
@@ -667,6 +889,7 @@ export default function Checkout() {
 
             setOrder(confirmedOrder);
             setCartItems([]);
+            setShowReviewModal(true);
 
             if (isBuyNow) {
                 localStorage.removeItem("buyNow");
@@ -758,7 +981,22 @@ export default function Checkout() {
                     >
                         Continue shopping
                     </button>
+                    {!showReviewModal && (
+                        <button
+                            className="checkout-secondary"
+                            type="button"
+                            onClick={() => setShowReviewModal(true)}
+                        >
+                            Rate your purchase
+                        </button>
+                    )}
                 </section>
+                {showReviewModal && (
+                    <OrderReviewModal
+                        items={order.items}
+                        onClose={() => setShowReviewModal(false)}
+                    />
+                )}
             </main>
         );
     }

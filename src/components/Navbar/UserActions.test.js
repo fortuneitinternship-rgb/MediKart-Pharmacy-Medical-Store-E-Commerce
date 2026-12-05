@@ -199,6 +199,14 @@ describe("UserActions - Basic Rendering", () => {
     ).toBeInTheDocument();
   });
 
+  test("provides a link to Admin sign in", () => {
+    renderComponent();
+
+    expect(
+      screen.getByRole("link", { name: "Admin" })
+    ).toHaveAttribute("href", "/admin/login");
+  });
+
   test("does not show account dropdown initially", () => {
     renderComponent();
 

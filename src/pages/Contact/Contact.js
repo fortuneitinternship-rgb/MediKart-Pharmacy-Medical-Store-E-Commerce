@@ -119,7 +119,7 @@ function Contact() {
 
               <input type="email" name="email" placeholder="Email Address" value={form.email} onChange={handleChange} required />
 
-              <input type="tel" name="phone" placeholder="Mobile Number" value={form.phone} onChange={handleChange} required />
+              <input type="tel" name="phone" placeholder="Mobile Number" title="Enter a 10-digit phone number" value={form.phone} onChange={handleChange} inputMode="numeric" maxLength={10} pattern="[0-9]{10}" required />
 
               <textarea rows="5" name="message" placeholder="Your Message" value={form.message} onChange={handleChange} required ></textarea>
 

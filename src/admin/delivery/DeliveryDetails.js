@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { deliveryApi } from "../../services/deliveryApi";
+import { maskPhone } from "../../utils/maskContactDetails";
 
 export default function DeliveryDetails() {
     const { id } = useParams();
@@ -33,7 +34,7 @@ export default function DeliveryDetails() {
             <p>Tracking ID: {delivery.tracking_id}</p>
             <p>Customer: {delivery.customer_name || "N/A"}</p>
             <p>Delivery Partner: {delivery.delivery_person || "Not Assigned"}</p>
-            <p>Phone: {delivery.delivery_phone || "N/A"}</p>
+            <p>Phone: {maskPhone(delivery.delivery_phone)}</p>
             <p>Address: {delivery.delivery_address || "N/A"}</p>
 
             <h3>Delivery Progress</h3>

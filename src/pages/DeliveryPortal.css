@@ -1,0 +1,244 @@
+.delivery-auth-page,
+.delivery-portal-page {
+    min-height: 100vh;
+    box-sizing: border-box;
+    padding: 32px 20px;
+    background: #f5f7fb;
+    color: #263247;
+}
+
+.delivery-auth-page {
+    display: grid;
+    place-items: center;
+}
+
+.delivery-auth-card,
+.delivery-order-card {
+    width: min(100%, 560px);
+    box-sizing: border-box;
+    padding: 28px;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 2px 14px rgba(38, 50, 71, .08);
+}
+
+.delivery-auth-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.delivery-registration-card {
+    width: min(100%, 720px);
+}
+
+.delivery-registration-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.delivery-registration-fields label {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.delivery-registration-fields input,
+.delivery-registration-fields textarea {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 42px;
+    padding: 8px 11px;
+    border: 1px solid #dce2ea;
+    border-radius: 6px;
+    font: inherit;
+    font-weight: 400;
+}
+
+.delivery-registration-fields textarea {
+    resize: vertical;
+}
+
+.delivery-registration-address,
+.delivery-registration-photo-field {
+    grid-column: 1 / -1;
+}
+
+.delivery-registration-photo-field input {
+    padding: 8px;
+}
+
+.delivery-registration-photo-field small {
+    color: #718096;
+    font-weight: 400;
+}
+
+.delivery-registration-photo-preview {
+    width: 92px;
+    height: 92px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.delivery-registration-success {
+    color: #166534;
+}
+
+.delivery-auth-card h1,
+.delivery-portal-header h1 {
+    margin: 0;
+}
+
+.delivery-auth-card p,
+.delivery-portal-header p {
+    color: #718096;
+}
+
+.delivery-auth-card input,
+.delivery-verify-form input {
+    min-height: 42px;
+    padding: 8px 11px;
+    border: 1px solid #dce2ea;
+    border-radius: 6px;
+    font: inherit;
+}
+
+.delivery-auth-card button,
+.delivery-portal-header button,
+.delivery-verify-form button {
+    padding: 11px 16px;
+    border: 0;
+    border-radius: 6px;
+    background: #087f5b;
+    color: white;
+    cursor: pointer;
+    font: inherit;
+}
+
+.delivery-auth-card button:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+.delivery-auth-card a {
+    color: #087f5b;
+    text-align: center;
+}
+
+.delivery-portal-page {
+    padding-top: 24px;
+}
+
+.delivery-portal-header {
+    max-width: 1000px;
+    margin: 0 auto 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.delivery-order-list {
+    max-width: 1000px;
+    margin: 0 auto;
+    display: grid;
+    gap: 16px;
+}
+
+.delivery-order-card {
+    width: 100%;
+}
+
+.delivery-order-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.delivery-order-heading h2 {
+    margin: 0 0 6px;
+    font-size: 19px;
+}
+
+.delivery-order-heading p,
+.delivery-order-card dd {
+    overflow-wrap: anywhere;
+}
+
+.delivery-order-card dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 18px 0;
+}
+
+.delivery-order-card dl div {
+    min-width: 0;
+}
+
+.delivery-order-card dt {
+    color: #718096;
+    font-size: 13px;
+}
+
+.delivery-order-card dd {
+    margin: 4px 0 0;
+}
+
+.delivery-verify-form>div {
+    display: flex;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.delivery-verify-form input {
+    width: 150px;
+    letter-spacing: 4px;
+}
+
+.delivery-success {
+    color: #166534;
+    font-weight: 600;
+}
+
+.delivery-pending,
+.delivery-empty {
+    color: #718096;
+}
+
+
+
+@media (max-width: 600px) {
+    .delivery-registration-fields {
+        grid-template-columns: 1fr;
+    }
+
+    .delivery-registration-address,
+    .delivery-registration-photo-field {
+        grid-column: auto;
+    }
+
+    .delivery-order-card {
+        padding: 18px;
+    }
+
+    .delivery-order-card dl {
+        grid-template-columns: 1fr;
+    }
+
+    .delivery-verify-form>div,
+    .delivery-portal-header {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .delivery-verify-form input {
+        width: auto;
+        flex: 0 1 120px;
+    }
+}

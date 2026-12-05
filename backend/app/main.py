@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from app.models.delivery import Delivery
+from app.routes.delivery import portal_router as delivery_portal_router
 from app.routes.delivery import router as delivery_router
 from app.core.config import settings
 from app.database.database import Base, SessionLocal, engine
@@ -222,6 +223,7 @@ api.include_router(users.router)
 api.include_router(submissions.router)
 api.include_router(checkout.router)
 api.include_router(delivery_router)
+api.include_router(delivery_portal_router)
 
 # --------------------------------------------------
 # STATIC FILES

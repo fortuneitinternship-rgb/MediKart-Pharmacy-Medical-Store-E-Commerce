@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import api, { getApiErrorMessage } from "../services/api";
 import "./AdminWorkflow.css";
+import { maskEmail } from "../utils/maskContactDetails";
 
 export default function AdminPrescriptions({ products = [] }) {
   const [prescriptions, setPrescriptions] = useState([]);
@@ -108,7 +109,7 @@ export default function AdminPrescriptions({ products = [] }) {
           <header>
             <div>
               <strong>{prescription.customer_name}</strong>
-              <small>{prescription.customer_email} · {prescription.filename}</small>
+              <small>{maskEmail(prescription.customer_email)} · {prescription.filename}</small>
             </div>
             <span className={`admin-status ${prescription.reviewed_at ? "active" : "pending"}`}>
               {prescription.reviewed_at ? "Recommendations sent" : "Needs review"}

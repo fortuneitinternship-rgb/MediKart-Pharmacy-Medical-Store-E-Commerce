@@ -98,7 +98,7 @@ const Account = () => {
 
   const handleLogout = () => {
     logoutUser();
-    navigate("/login");
+    navigate("/", { replace: true });
   };
 
   const menuItems = [

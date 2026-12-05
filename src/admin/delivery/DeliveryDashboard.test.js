@@ -15,6 +15,9 @@ jest.mock("../../services/deliveryApi", () => ({
     deliveryApi: {
         getStats: jest.fn(),
         getAll: jest.fn(),
+        getAgents: jest.fn(),
+        createAgent: jest.fn(),
+        sendOTP: jest.fn(),
         update: jest.fn(),
     },
 }));
@@ -45,6 +48,7 @@ const mockDeliveries = [
         id: 1,
         order_id: 101,
         order_number: "MK-101",
+        delivery_agent_id: 21,
         customer_name: "Customer One",
         tracking_id: "MKD-TRACK001",
         delivery_person: "Delivery Partner",
@@ -64,6 +68,11 @@ beforeEach(() => {
 
     deliveryApi.getStats.mockResolvedValue({ ...mockStats });
     deliveryApi.getAll.mockResolvedValue([]);
+    deliveryApi.getAgents.mockResolvedValue([
+        { id: 21, name: "Delivery Partner", phone: "9876543210" },
+    ]);
+    deliveryApi.createAgent.mockResolvedValue({});
+    deliveryApi.sendOTP.mockResolvedValue({ message: "Delivery code sent." });
     deliveryApi.update.mockResolvedValue({});
 });
 
@@ -236,10 +245,13 @@ describe("DeliveryDashboard Component", () => {
         ).toBeInTheDocument();
     });
 
-    // 9. Delivery partner input
+    // 9. Delivery partner selection
 
-    test("allows entering delivery partner information", async () => {
+    test("allows selecting a delivery partner account", async () => {
         deliveryApi.getAll.mockResolvedValue(mockDeliveries);
+        deliveryApi.getAgents.mockResolvedValue([
+            { id: 21, name: "New Partner", phone: "9123456789" },
+        ]);
 
         await renderDashboard();
 
@@ -250,36 +262,19 @@ describe("DeliveryDashboard Component", () => {
         );
 
         fireEvent.change(partnerInput, {
-            target: { value: "New Partner" },
+            target: { value: "21" },
         });
 
-        expect(partnerInput).toHaveValue("New Partner");
+        expect(partnerInput).toHaveValue("21");
     });
 
-    // 10. Delivery phone input
-
-    test("allows entering delivery phone number", async () => {
-        deliveryApi.getAll.mockResolvedValue(mockDeliveries);
-
-        await renderDashboard();
-
-        await screen.findByText("MK-101");
-
-        const phoneInput = screen.getByLabelText(
-            "Delivery phone for MK-101"
-        );
-
-        fireEvent.change(phoneInput, {
-            target: { value: "9123456789" },
-        });
-
-        expect(phoneInput).toHaveValue("9123456789");
-    });
-
-    // 11. Save delivery assignment
+    // 10. Save delivery assignment
 
     test("saves delivery partner assignment successfully", async () => {
         deliveryApi.getAll.mockResolvedValue(mockDeliveries);
+        deliveryApi.getAgents.mockResolvedValue([
+            { id: 21, name: "Assigned Partner", phone: "9123456789" },
+        ]);
 
         await renderDashboard();
 
@@ -287,12 +282,7 @@ describe("DeliveryDashboard Component", () => {
 
         fireEvent.change(
             screen.getByLabelText("Delivery partner for MK-101"),
-            { target: { value: "Assigned Partner" } }
-        );
-
-        fireEvent.change(
-            screen.getByLabelText("Delivery phone for MK-101"),
-            { target: { value: "9123456789" } }
+            { target: { value: "21" } }
         );
 
         fireEvent.click(
@@ -304,18 +294,37 @@ describe("DeliveryDashboard Component", () => {
         await waitFor(() => {
             expect(deliveryApi.update).toHaveBeenCalledWith(
                 1,
-                {
-                    delivery_person: "Assigned Partner",
-                    delivery_phone: "9123456789",
-                }
+                { delivery_agent_id: 21 }
             );
         });
     });
 
-    // 12. Save assignment failure
+    test("sends customer OTP for an assigned shipped delivery", async () => {
+        deliveryApi.getAll.mockResolvedValue([
+            { ...mockDeliveries[0], delivery_agent_id: 21, status: "Shipped" },
+        ]);
+        deliveryApi.getAgents.mockResolvedValue([
+            { id: 21, name: "Assigned Partner", phone: "9123456789" },
+        ]);
+
+        await renderDashboard();
+        await screen.findByText("MK-101");
+        fireEvent.click(screen.getByRole("button", {
+            name: "Send customer OTP",
+        }));
+
+        await waitFor(() => {
+            expect(deliveryApi.sendOTP).toHaveBeenCalledWith(1);
+        });
+    });
+
+    // 11. Save assignment failure
 
     test("displays error when assignment save fails", async () => {
         deliveryApi.getAll.mockResolvedValue(mockDeliveries);
+        deliveryApi.getAgents.mockResolvedValue([
+            { id: 21, name: "Assigned Partner", phone: "9123456789" },
+        ]);
         deliveryApi.update.mockRejectedValue(
             new Error("Assignment save failed")
         );
@@ -326,7 +335,7 @@ describe("DeliveryDashboard Component", () => {
 
         fireEvent.change(
             screen.getByLabelText("Delivery partner for MK-101"),
-            { target: { value: "Assigned Partner" } }
+            { target: { value: "21" } }
         );
 
         fireEvent.click(
@@ -340,7 +349,7 @@ describe("DeliveryDashboard Component", () => {
         ).toBeInTheDocument();
     });
 
-    // 13. Refresh dashboard
+    // 12. Refresh dashboard
 
     test("refreshes delivery records when refresh is clicked", async () => {
         await renderDashboard();
@@ -358,7 +367,7 @@ describe("DeliveryDashboard Component", () => {
         });
     });
 
-    // 14. API loading error
+    // 13. API loading error
 
     test("displays error when delivery records cannot load", async () => {
         deliveryApi.getStats.mockRejectedValue(
@@ -374,7 +383,7 @@ describe("DeliveryDashboard Component", () => {
         expect(getApiErrorMessage).toHaveBeenCalled();
     });
 
-    // 15. Missing customer information
+    // 14. Missing customer information
 
     test("displays fallback values for missing customer information", async () => {
         deliveryApi.getAll.mockResolvedValue([
@@ -398,7 +407,7 @@ describe("DeliveryDashboard Component", () => {
         expect(screen.getByText("N/A")).toBeInTheDocument();
     });
 
-    // 16. Status transition options
+    // 15. Status transition options
 
     test("shows only valid next statuses for the current delivery status", async () => {
         deliveryApi.getAll.mockResolvedValue(mockDeliveries);
@@ -452,7 +461,7 @@ describe("DeliveryDashboard Component", () => {
         ).toBeInTheDocument();
 
         expect(screen.getByText("Delivery Partner")).toBeInTheDocument();
-        expect(screen.getByText("9876543210")).toBeInTheDocument();
+        expect(screen.getByText("98xxxxxx10")).toBeInTheDocument();
     });
 
     // 19. Error message fallback

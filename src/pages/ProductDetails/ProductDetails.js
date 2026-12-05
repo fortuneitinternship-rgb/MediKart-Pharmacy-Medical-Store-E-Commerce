@@ -14,8 +14,6 @@ import ProductSpecifications from "../../components/ProductSpecifications/Produc
 import RelatedProducts from "../../components/RelatedProducts/RelatedProducts";
 import { getProductDetails, getProducts } from "../../api/productApi";
 import { addProductToCart } from "../../api/cartApi";
-import { getReviews, submitReview } from "../../api/submissionsApi";
-import { getApiErrorMessage } from "../../services/api";
 
 import "./ProductDetails.css";
 
@@ -41,10 +39,6 @@ const ProductDetails = () => {
 
   const [loading, setLoading] = useState(true);
   const [requestError, setRequestError] = useState("");
-  const [productReviews, setProductReviews] = useState([]);
-  const [reviewForm, setReviewForm] = useState({ rating: "5", review: "" });
-  const [reviewError, setReviewError] = useState("");
-  const [reviewSubmitting, setReviewSubmitting] = useState(false);
 
   // ==========================================
   // PRODUCT CHANGE
@@ -54,8 +48,6 @@ const ProductDetails = () => {
     setQuantity(1);
     setLoading(true);
     setRequestError("");
-    setReviewError("");
-    setProductReviews([]);
 
     window.scrollTo({
       top: 0,
@@ -80,51 +72,10 @@ const ProductDetails = () => {
       .finally(() => {
         if (active) setLoading(false);
       });
-    getReviews({ product_id: Number(id) })
-      .then((reviewsList) => {
-        if (active) setProductReviews(reviewsList);
-      })
-      .catch((error) => {
-        if (active) {
-          setReviewError(getApiErrorMessage(error, "Customer reviews could not be loaded."));
-        }
-      });
-
     return () => {
       active = false;
     };
   }, [id]);
-
-  const handleReviewSubmit = async (event) => {
-    event.preventDefault();
-    setReviewError("");
-    setReviewSubmitting(true);
-    try {
-      const savedReview = await submitReview({
-        product: product.name,
-        product_id: product.id,
-        rating: Number(reviewForm.rating),
-        review: reviewForm.review.trim(),
-      });
-      setReviewForm({ rating: "5", review: "" });
-      try {
-        const [updatedReviews, updatedProduct] = await Promise.all([
-          getReviews({ product_id: Number(id) }),
-          getProductDetails(id),
-        ]);
-        setProductReviews(updatedReviews);
-        setProduct(updatedProduct);
-      } catch (refreshError) {
-        console.error("Product rating was saved, but its summary failed to refresh:", refreshError);
-        setProductReviews((current) => [savedReview, ...current]);
-        setReviewError("Your rating was saved, but the product summary could not refresh. Reload to see the updated average.");
-      }
-    } catch (submitError) {
-      setReviewError(getApiErrorMessage(submitError, "Unable to submit your product rating."));
-    } finally {
-      setReviewSubmitting(false);
-    }
-  };
 
   // ==========================================
   // CHECK WISHLIST
@@ -208,6 +159,11 @@ const ProductDetails = () => {
   const discount = Number(
     product.discount_percentage || 0
   );
+  const availableStock = Number(product.stock ?? 0);
+  const canPurchase =
+    Number.isFinite(availableStock) &&
+    availableStock > 0 &&
+    quantity <= availableStock;
 
   // ==========================================
   // TOTAL
@@ -233,6 +189,7 @@ const ProductDetails = () => {
   // ==========================================
 
   const handleAddToCart = async () => {
+    if (!canPurchase) return;
     setRequestError("");
     try {
       await addProductToCart(product, quantity);
@@ -316,6 +273,7 @@ const ProductDetails = () => {
   // ==========================================
 
   const handleBuyNow = async () => {
+    if (!canPurchase) return;
     // ==========================================
     // CREATE SELECTED PRODUCT
     // ==========================================
@@ -513,10 +471,19 @@ const ProductDetails = () => {
               Quantity
             </h3>
 
-            <QuantitySelector
-              quantity={quantity}
-              setQuantity={setQuantity}
-            />
+            <div className="quantity-controls-row">
+              <QuantitySelector
+                quantity={quantity}
+                setQuantity={setQuantity}
+              />
+              <span
+                className={`quantity-availability ${canPurchase ? "available" : "unavailable"}`}
+                role="status"
+                aria-live="polite"
+              >
+                {canPurchase ? "You can buy this" : "Out of stock"}
+              </span>
+            </div>
 
           </div>
 
@@ -579,6 +546,7 @@ const ProductDetails = () => {
             <button
               className={`cart-btn ${isAdded ? "added" : ""
                 }`}
+              disabled={!canPurchase}
               onClick={
                 handleAddToCart
               }
@@ -598,6 +566,7 @@ const ProductDetails = () => {
 
             <button
               className="buy-btn"
+              disabled={!canPurchase}
               onClick={
                 handleBuyNow
               }
@@ -638,46 +607,6 @@ const ProductDetails = () => {
       <ProductSpecifications
         product={product}
       />
-
-      <section className="product-reviews">
-        <h2>Customer ratings & reviews</h2>
-        <form className="product-review-form" onSubmit={handleReviewSubmit}>
-          <label>
-            Your rating
-            <select
-              value={reviewForm.rating}
-              onChange={(event) => setReviewForm((current) => ({ ...current, rating: event.target.value }))}
-            >
-              {[5, 4, 3, 2, 1].map((rating) => (
-                <option key={rating} value={rating}>{rating} star{rating === 1 ? "" : "s"}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Your review
-            <textarea
-              value={reviewForm.review}
-              onChange={(event) => setReviewForm((current) => ({ ...current, review: event.target.value }))}
-              maxLength={5000}
-              rows={4}
-              required
-            />
-          </label>
-          {reviewError && <p role="alert">{reviewError}</p>}
-          <button type="submit" disabled={reviewSubmitting}>
-            {reviewSubmitting ? "Submitting..." : "Submit rating"}
-          </button>
-        </form>
-        <div className="product-review-list">
-          {productReviews.length ? productReviews.map((review) => (
-            <article key={review.id}>
-              <strong>{review.name}</strong>
-              <span aria-label={`${review.rating} out of 5 stars`}>{"★".repeat(review.rating)}</span>
-              <p>{review.review}</p>
-            </article>
-          )) : <p>No customer reviews yet. Be the first to rate this product.</p>}
-        </div>
-      </section>
 
       {/* ==========================================
           RELATED PRODUCTS
