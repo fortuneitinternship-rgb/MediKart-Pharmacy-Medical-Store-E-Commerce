@@ -266,3 +266,8 @@
         width: 100%;
     }
 }
+
+.delivery-register-row-photo{width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #e4ebf5}
+.delivery-register-actions .remove,.delivery-register-modal .remove{background:#fff0f0;color:#b42318;border:1px solid #f4caca;padding:7px 10px;border-radius:7px;cursor:pointer}
+.delivery-register-actions{white-space:nowrap}
+.delivery-register-details dd{overflow-wrap:anywhere}

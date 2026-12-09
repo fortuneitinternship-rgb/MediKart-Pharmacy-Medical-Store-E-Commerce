@@ -60,7 +60,7 @@ const handleCategoryImageError = (event, categoryName) => {
 };
 const menu = [
   { title: "OVERVIEW", items: [{ id: "overview", label: "Dashboard", icon: FiGrid }] },
-  { title: "STORE MANAGEMENT", items: [{ id: "products", label: "Products", icon: FiPackage }, { id: "inventory", label: "Inventory & stock", icon: FiBox }, { id: "sales", label: "Product Sales Analysis", icon: FiTrendingUp }, { id: "orders", label: "Orders", icon: FiShoppingCart }, { id: "vendor", label: "Vendor", icon: FiShoppingBag }, { id: "categories", label: "Categories", icon: FiTag }, { id: "payments", label: "Payments", icon: FiCreditCard }] },
+  { title: "STORE MANAGEMENT", items: [{ id: "products", label: "Products", icon: FiPackage }, { id: "inventory", label: "Inventory & stock", icon: FiBox }, { id: "sales", label: "Product Sales Analysis", icon: FiTrendingUp }, { id: "orders", label: "Orders", icon: FiShoppingCart }, { id: "vendor", label: "Vendor & Restock", icon: FiShoppingBag }, { id: "categories", label: "Categories", icon: FiTag }, { id: "payments", label: "Payments", icon: FiCreditCard }] },
   { title: "CUSTOMERS", items: [{ id: "customers", label: "Users", icon: FiUsers }, { id: "messages", label: "Notifications", icon: FiMessageSquare }, { id: "contact-inbox", label: "Contact messages", icon: FiMail }, { id: "password-resets", label: "Password reset requests", icon: FiLock }] },
   { title: "FULFILMENT", items: [{ id: "delivery-register", label: "Delivery Register", icon: FiUsers }, { id: "deliveries", label: "Delivery Management", icon: FiTruck }] },
   { title: "SYSTEM", items: [{ id: "profile", label: "Admin profile", icon: FiUser }, { id: "reviews", label: "Product reviews", icon: FiStar }, { id: "prescriptions", label: "Prescriptions", icon: FiFileText }, { id: "settings", label: "Settings", icon: FiSettings }] },
@@ -189,11 +189,13 @@ export default function AdminPanel() {
   const [form, setForm] = useState(blankProduct);
   const [categoryForm, setCategoryForm] = useState(blankCategory);
   const [editingCategoryId, setEditingCategoryId] = useState(null);
+  const [selectedCategory, setSelectedCategory] = useState(null);
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [backendHealth, setBackendHealth] = useState(null);
   const [saving, setSaving] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [contactMessages, setContactMessages] = useState([]);
+  const [pendingDeliveryCount, setPendingDeliveryCount] = useState(0);
   const [contactMessagesError, setContactMessagesError] = useState("");
   const [selectedProduct, setSelectedProduct] = useState(null);
 
@@ -286,8 +288,19 @@ export default function AdminPanel() {
     if (!user?.is_admin) return undefined;
 
     loadContactMessages();
-
-    const intervalId = window.setInterval(loadContactMessages, 30000);
+    const loadPendingRequests = async () => {
+      try {
+        const { data } = await api.get("/api/admin/deliveries/registrations", { params: { status: "Pending" } });
+        setPendingDeliveryCount(Array.isArray(data) ? data.length : 0);
+      } catch (_) {
+        setPendingDeliveryCount(0);
+      }
+    };
+    loadPendingRequests();
+    const intervalId = window.setInterval(() => {
+      loadContactMessages();
+      loadPendingRequests();
+    }, 30000);
     return () => window.clearInterval(intervalId);
   }, [loadContactMessages, user?.email, user?.id, user?.is_admin]);
   useEffect(() => {
@@ -524,14 +537,14 @@ export default function AdminPanel() {
       <aside className={`admin-sidebar ${mobileOpen ? "is-mobile-open" : ""}`}>
         <div className="admin-sidebar-brand"><span className="admin-brand-mark"><FiPlus /></span><span><strong>MediKart</strong><small>OWNER CONSOLE</small></span><button className="admin-mobile-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><FiX /></button></div>
         <div className="admin-sidebar-caption">MANAGEMENT DASHBOARD</div>
-        <nav className="admin-nav">{menu.map((group) => <div className="admin-nav-group" key={group.title}><p>{group.title}</p>{group.items.map(({ id, label, icon: Icon }) => <button key={id} className={`admin-nav-link ${section === id ? "active" : ""}`} onClick={() => { setSection(id); setSearch(""); setMobileOpen(false); adminMainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}><Icon /><span>{label}</span>{section === id && <span className="admin-nav-current" />}</button>)}</div>)}</nav>
+        <nav className="admin-nav">{menu.map((group) => <div className="admin-nav-group" key={group.title}><p>{group.title}</p>{group.items.map(({ id, label, icon: Icon }) => <button key={id} className={`admin-nav-link ${section === id ? "active" : ""}`} onClick={() => { setSection(id); setSearch(""); setMobileOpen(false); adminMainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}><Icon /><span>{label}</span>{(id === "delivery-register" && pendingDeliveryCount > 0) || (id === "contact-inbox" && contactMessages.length > 0) ? <span className="admin-nav-count">{id === "delivery-register" ? pendingDeliveryCount : contactMessages.length}</span> : null}{section === id && <span className="admin-nav-current" />}</button>)}</div>)}</nav>
         <div className="admin-sidebar-bottom"><div className="admin-sidebar-user"><span className="admin-avatar">{user?.profile_image ? <img src={getAdminAvatarUrl(user.profile_image)} alt="" /> : (user?.name || user?.username || "A").slice(0, 1).toUpperCase()}</span><span><strong>{user?.name || user?.username || "Administrator"}</strong><small>{user?.email ? maskEmail(user.email) : "Owner account"}</small></span></div><button className="admin-logout" onClick={signOut}><FiLogOut /> Sign out</button></div>
       </aside>
       {mobileOpen && <button className="admin-mobile-scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />}
       <main className="admin-main" ref={adminMainRef}>
         <header className="admin-topbar"><button className="admin-menu-toggle" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><FiMenu /></button><div className="admin-top-search"><FiSearch /><input aria-label="Search current section" placeholder={`Search ${section === "overview" ? "MediKart Admin" : section}…`} value={search} onChange={(e) => setSearch(e.target.value)} /></div><button className="admin-refresh" onClick={loadAll} disabled={loading}><FiRefreshCw /> <span>Refresh data</span></button><div className="admin-top-user"><span className="admin-avatar">{user?.profile_image ? <img src={getAdminAvatarUrl(user.profile_image)} alt="" /> : (user?.name || "A").slice(0, 1).toUpperCase()}</span><span>{user?.name || "Admin"}</span><FiChevronDown /></div></header>
         <div className="admin-content">
-          <div className="admin-page-heading"><div><p className="admin-kicker">MEDIKART / OWNER</p><h1>{section === "overview" ? "Dashboard" : section === "products" ? "Product management" : section === "inventory" ? "Inventory & stock" : section === "orders" ? "Order management" : section === "deliveries" ? "Delivery management" : section === "vendor" ? "Vendor restock" : section === "delivery-register" ? "Delivery Register" : section === "customers" ? "Customer management" : section === "sales" ? "Product Sales Analysis" : section === "messages" ? "Customer notifications" : section === "contact-inbox" ? "Contact messages" : section === "password-resets" ? "Password reset requests" : section === "profile" ? "Admin profile" : section === "reviews" ? "Product reviews" : section === "prescriptions" ? "Prescription reviews" : section[0].toUpperCase() + section.slice(1)}</h1><p>{section === "overview" ? "A clear view of your pharmacy business and daily operations." : section === "contact-inbox" ? "Messages submitted by customers from the Contact page." : section === "delivery-register" ? "Review and approve delivery person registration requests." : `View and manage ${section} in your MediKart store.`}</p></div>
+          <div className="admin-page-heading"><div><p className="admin-kicker">MEDIKART / OWNER</p><h1>{section === "overview" ? "Dashboard" : section === "products" ? "Product management" : section === "inventory" ? "Inventory & stock" : section === "orders" ? "Order management" : section === "deliveries" ? "Delivery management" : section === "vendor" ? "Vendor & Restock Management" : section === "delivery-register" ? "Delivery Register" : section === "customers" ? "Customer management" : section === "sales" ? "Product Sales Analysis" : section === "messages" ? "Customer notifications" : section === "contact-inbox" ? "Contact messages" : section === "password-resets" ? "Password reset requests" : section === "profile" ? "Admin profile" : section === "reviews" ? "Product reviews" : section === "prescriptions" ? "Prescription reviews" : section[0].toUpperCase() + section.slice(1)}</h1><p>{section === "overview" ? "A clear view of your pharmacy business and daily operations." : section === "contact-inbox" ? "Messages submitted by customers from the Contact page." : section === "delivery-register" ? "Review and approve delivery person registration requests." : `View and manage ${section} in your MediKart store.`}</p></div>
           </div>
           {error && <div className="admin-alert admin-alert-error" role="alert">{error}<button onClick={() => setError("")} aria-label="Dismiss"><FiX /></button></div>}
           {notice && <div className="admin-toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><FiX /></button></div>}
@@ -555,7 +568,7 @@ export default function AdminPanel() {
           {section === "reviews" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiStar /> Customer product ratings</h2><p>{filteredReviews.length} customer reviews</p></div></div><ReviewTable reviews={filteredReviews} /></section>}
           {section === "prescriptions" && <AdminPrescriptions products={products} />}
           {section === "payments" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiCreditCard /> Payment records</h2><p>{filteredPayments.length} recorded payments · payment records are view-only</p></div></div><PaymentTable payments={filteredPayments} /></section>}
-          {section === "categories" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiTag /> Store categories</h2><p>Changes are reflected in the customer catalogue.</p></div><button className="admin-primary-btn" type="button" onClick={openNewCategory}><FiPlus /> Add category</button></div><CategoryTable categories={filteredCategories} onEdit={editCategory} onDeactivate={deactivateCategory} onActivate={activateCategory} /></section>}
+          {section === "categories" && <section className="admin-section-surface"><div className="admin-section-header"><div><h2><FiTag /> Store categories</h2><p>Changes are reflected in the customer catalogue.</p></div><button className="admin-primary-btn" type="button" onClick={openNewCategory}><FiPlus /> Add category</button></div><CategoryTable categories={filteredCategories} onEdit={editCategory} onView={setSelectedCategory} onDeactivate={deactivateCategory} onActivate={activateCategory} /></section>}
           {section === "settings" && (
             <section className="admin-section-surface admin-settings-panel">
               <header className="admin-section-header">
@@ -606,6 +619,8 @@ export default function AdminPanel() {
         </div>
       </main>
       {selectedProduct && <ProductDetailsModal product={selectedProduct} onClose={() => setSelectedProduct(null)} />}
+      {selectedCategory && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedCategory(null); }}><section className="admin-confirm-modal admin-category-view-modal" role="dialog" aria-modal="true"><button className="admin-icon-btn admin-modal-close" onClick={() => setSelectedCategory(null)} aria-label="Close">×</button><h2>{selectedCategory.name}</h2>{(selectedCategory.image || categoryImageFallbacks[String(selectedCategory.name || "").toLowerCase()]) && <img src={selectedCategory.image ? getAdminAvatarUrl(selectedCategory.image) : categoryImageFallbacks[String(selectedCategory.name || "").toLowerCase()]} alt={selectedCategory.name} />}<p>{selectedCategory.description || "No description provided."}</p><p><strong>Status:</strong> {selectedCategory.is_active ? "Active" : "Inactive"}</p><p><strong>Products:</strong> {products.filter((product) => String(product.category || "").toLowerCase() === String(selectedCategory.name || "").toLowerCase()).length}</p><button className="admin-secondary-btn" onClick={() => setSelectedCategory(null)}>Close</button></section></div>}
+
       {deleteTarget && <div className="admin-modal-backdrop"><section className="admin-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="admin-delete-title"><h2 id="admin-delete-title">Delete product?</h2><p>“{deleteTarget.name}” will be removed from the catalogue. This action cannot be undone.</p><div className="admin-modal-actions"><button className="admin-secondary-btn" onClick={() => setDeleteTarget(null)}>Cancel</button><button className="admin-danger-btn" onClick={confirmDeleteProduct}>Delete product</button></div></section></div>}
       {categoryModalOpen && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeCategoryEditor(); }}><section className="admin-product-modal admin-category-modal" role="dialog" aria-modal="true" aria-labelledby="admin-category-modal-title"><header><div><p className="admin-kicker">STORE CATEGORIES</p><h2 id="admin-category-modal-title">{editingCategoryId !== null ? "Edit category" : "Add category"}</h2><p>{editingCategoryId !== null ? "Update the category details and image." : "Add a category to your customer catalogue."}</p></div><button type="button" className="admin-icon-btn admin-modal-close" onClick={closeCategoryEditor} aria-label="Close">×</button></header><form onSubmit={saveCategory}><div className="admin-form-grid"><label className="admin-field admin-field-wide">Category name<input value={categoryForm.name} onChange={(event) => setCategoryForm((current) => ({ ...current, name: event.target.value }))} required maxLength="100" /></label><label className="admin-field admin-field-wide">Description<textarea rows="3" value={categoryForm.description} onChange={(event) => setCategoryForm((current) => ({ ...current, description: event.target.value }))} /></label><label className="admin-field admin-field-wide">Image URL<input value={categoryForm.image} onChange={(event) => setCategoryForm((current) => ({ ...current, image: event.target.value }))} maxLength="500" /></label><div className="admin-image-preview admin-field-wide">{categoryForm.image ? <img src={getAdminAvatarUrl(categoryForm.image)} alt={`${categoryForm.name || "Category"} preview`} onError={(event) => handleCategoryImageError(event, categoryForm.name)} /> : <img src={categoryImageFallbacks[categoryForm.name.trim().toLowerCase()]} alt={`${categoryForm.name || "Category"} preview`} onError={(event) => { event.currentTarget.hidden = true; }} />}{!categoryImageFallbacks[categoryForm.name.trim().toLowerCase()] && !categoryForm.image && <span className="admin-image-placeholder"><FiTag aria-hidden="true" /></span>}<div><strong>Category image preview</strong><small>{categoryForm.image ? "Preview of the category image." : categoryForm.name.trim() ? "Showing the matching category image when available." : "Add a category name or image URL to preview it."}</small></div></div></div><div className="admin-modal-actions"><button type="button" className="admin-secondary-btn" onClick={closeCategoryEditor}>Cancel</button><button type="submit" className="admin-primary-btn" disabled={saving}>{saving ? "Saving…" : editingCategoryId !== null ? "Save category" : "Add category"}</button></div></form></section></div>}
       {modalOpen && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModalOpen(false); }}><section className="admin-product-modal" role="dialog" aria-modal="true" aria-labelledby="admin-product-modal-title"><header><div><p className="admin-kicker">CATALOGUE</p><h2 id="admin-product-modal-title">{editingId ? "Edit product" : "Add a product"}</h2><p>Enter the product details shown to customers.</p></div><button type="button" className="admin-icon-btn admin-modal-close" onClick={() => setModalOpen(false)} aria-label="Close">×</button></header><form onSubmit={saveProduct}><div className="admin-form-grid">
@@ -909,35 +924,25 @@ function CustomerTable({ customers, onSetActive }) {
 function PaymentTable({ payments }) {
   return <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Order</th><th>Customer</th><th>Amount</th><th>Method</th><th>Transaction</th><th>Payment status</th><th>Payment date</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment.id}><td><strong>{payment.order_id}</strong></td><td>{payment.customer_name || "—"}</td><td>{money(payment.amount)}</td><td>{payment.method}</td><td>{payment.transaction_id || "—"}</td><td><span className={`admin-status ${String(payment.status).toLowerCase()}`}>{payment.status}</span></td><td>{formatOrderDate(payment.created_at)}</td></tr>)}{!payments.length && <tr><td colSpan="7" className="admin-empty">No payment records yet. Payment records will appear here after customers check out.</td></tr>}</tbody></table></div>;
 }
-function CategoryTable({ categories, onEdit, onDeactivate, onActivate }) {
-  return (
-    <div className="admin-table-scroll">
-      <table className="admin-table">
-        <thead><tr><th>Category</th><th>Description</th><th>Image</th><th>Status</th><th>Actions</th></tr></thead>
-        <tbody>
-          {categories.map((category) => {
-            const fallbackImage = categoryImageFallbacks[String(category.name || "").trim().toLowerCase()];
-            const imageSource = category.image ? getAdminAvatarUrl(category.image) : fallbackImage;
-            return (
-              <tr key={category.id}>
-                <td><strong>{category.name}</strong></td>
-                <td>{category.description || "—"}</td>
-                <td>
-                  <span className="admin-category-image-cell">
-                    <FiTag aria-hidden="true" />
-                    {imageSource && <img className="admin-category-thumbnail" src={imageSource} alt={category.name} onError={(event) => handleCategoryImageError(event, category.name)} />}
-                  </span>
-                </td>
-                <td><span className={`admin-status ${category.is_active ? "active" : "inactive"}`}>{category.is_active ? "Active" : "Inactive"}</span></td>
-                <td><div className="admin-row-actions"><button onClick={() => onEdit(category)} aria-label={`Edit ${category.name}`}><FiEdit2 /><span>Edit</span></button>{category.is_active ? <button className="danger" onClick={() => onDeactivate(category)} aria-label={`Deactivate ${category.name}`}><FiTrash2 /><span>Deactivate</span></button> : <button onClick={() => onActivate(category)} aria-label={`Activate ${category.name}`}><FiPlus /><span>Activate</span></button>}</div></td>
-              </tr>
-            );
-          })}
-          {!categories.length && <tr><td colSpan="5" className="admin-empty">No categories found. Use the Add category button to create one.</td></tr>}
-        </tbody>
-      </table>
-    </div>
-  );
+function CategoryTable({ categories, onEdit, onView, onDeactivate, onActivate }) {
+  return <div className="admin-table-scroll"><table className="admin-table">
+    <thead><tr><th>Category</th><th>Image</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>{categories.map((category) => {
+      const fallbackImage = categoryImageFallbacks[String(category.name || "").trim().toLowerCase()];
+      const imageSource = category.image ? getAdminAvatarUrl(category.image) : fallbackImage;
+      return <tr key={category.id}>
+        <td><strong>{category.name}</strong></td>
+        <td><span className="admin-category-image-cell"><FiTag aria-hidden="true" />{imageSource && <img className="admin-category-thumbnail" src={imageSource} alt={category.name} onError={(event) => handleCategoryImageError(event, category.name)} />}</span></td>
+        <td><span className={`admin-status ${category.is_active ? "active" : "inactive"}`}>{category.is_active ? "Active" : "Inactive"}</span></td>
+        <td><div className="admin-row-actions">
+          <button type="button" onClick={() => onView(category)}><FiInfo /><span>View</span></button>
+          <button type="button" onClick={() => onEdit(category)}><FiEdit2 /><span>Edit</span></button>
+          {category.is_active ? <button type="button" className="danger" onClick={() => onDeactivate(category)}><FiTrash2 /><span>Remove</span></button> : <button type="button" onClick={() => onActivate(category)}><FiPlus /><span>Restore</span></button>}
+        </div></td>
+      </tr>;
+    })}
+      {!categories.length && <tr><td colSpan="4" className="admin-empty">No categories found. Use Add category to create one.</td></tr>}</tbody>
+  </table></div>;
 }
 function OrderTable({ orders, onStatus, compact }) {
   return <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>Order ID</th><th>Customer</th><th>Amount</th><th>Order date & time (IST)</th><th>Status</th><th>Update status</th></tr></thead><tbody>{orders.map((o) => <tr key={o.id}><td><strong>{o.order_id}</strong></td><td>{o.customer_name || `Customer #${o.user_id || "—"}`}</td><td>{money(o.total_amount)}</td><td>{formatOrderDate(o.created_at)}</td><td><span className={`admin-status ${String(o.status).toLowerCase()}`}>{o.status}</span></td><td><select aria-label={`Update status for ${o.order_id}`} value={o.status} onChange={(e) => onStatus(o, e.target.value)} disabled={(ADMIN_NEXT_STATUSES[o.status] || []).length === 0}><option value={o.status}>{o.status}</option>{(ADMIN_NEXT_STATUSES[o.status] || []).map((s) => <option key={s} value={s}>{s}</option>)}</select></td></tr>)}{!orders.length && <tr><td colSpan="6" className="admin-empty">{compact ? "No recent orders to display." : "No orders found."}</td></tr>}</tbody></table></div>;

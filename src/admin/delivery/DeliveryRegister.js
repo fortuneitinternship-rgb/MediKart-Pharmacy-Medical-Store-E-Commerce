@@ -61,6 +61,9 @@ export default function DeliveryRegister() {
             } else if (action === "reject") {
                 await deliveryApi.rejectRegistration(agent.id);
                 setNotice(`Registration for ${agent.name} was rejected.`);
+            } else if (action === "remove") {
+                await deliveryApi.removeRegistration(agent.id);
+                setNotice(`${agent.name}'s registration was removed.`);
             } else {
                 await deliveryApi.blockAgent(agent.id);
                 setNotice(`${agent.name}'s delivery account is blocked.`);
@@ -124,6 +127,7 @@ export default function DeliveryRegister() {
                         <thead>
                             <tr>
                                 <th>#</th>
+                                <th>Photo</th>
                                 <th>Name</th>
                                 <th>Email</th>
                                 <th>Phone</th>
@@ -137,6 +141,7 @@ export default function DeliveryRegister() {
                             {registrations.map((agent, index) => (
                                 <tr key={agent.id}>
                                     <td>{index + 1}</td>
+                                    <td><img className="delivery-register-row-photo" src={profileUrl(agent.profile_photo)} alt={`${agent.name} profile`} /></td>
                                     <td>{agent.name}</td>
                                     <td>{maskEmail(agent.email)}</td>
                                     <td>{maskPhone(agent.phone)}</td>
@@ -169,6 +174,7 @@ export default function DeliveryRegister() {
                                                 </button>
                                             </>
                                         )}
+
                                         {agent.status === "Approved" && (
                                             <button
                                                 type="button"
@@ -178,12 +184,32 @@ export default function DeliveryRegister() {
                                                 Block
                                             </button>
                                         )}
+
+                                        {agent.status === "Blocked" && (
+                                            <button
+                                                type="button"
+                                                className="unblock"
+                                                onClick={() => {
+                                                    if (window.confirm(
+                                                        `Are you sure you want to unblock ${agent.name}?`
+                                                    )) {
+                                                        review(agent, "unblock");
+                                                    }
+                                                }}
+                                            >
+                                                Unblock
+                                            </button>
+                                        )}
+
+                                        <button type="button" className="remove" onClick={() => {
+                                            if (window.confirm(`Remove ${agent.name}'s registration?`)) review(agent, "remove");
+                                        }}>Remove</button>
                                     </td>
                                 </tr>
                             ))}
                             {registrations.length === 0 && (
                                 <tr>
-                                    <td colSpan="8">No registration requests found.</td>
+                                    <td colSpan="9">No registration requests found.</td>
                                 </tr>
                             )}
                         </tbody>
@@ -301,6 +327,11 @@ export default function DeliveryRegister() {
                             <div><dt>Delivery number</dt><dd>{selected.delivery_number ? `#${selected.delivery_number}` : "Assigned after approval"}</dd></div>
                             <div><dt>Availability</dt><dd>{selected.availability_status || "Offline"}</dd></div>
                             <div><dt>Address</dt><dd>{selected.address}</dd></div>
+                            <div><dt>Aadhaar number</dt><dd>{selected.aadhaar_number || "Not supplied"}</dd></div>
+                            <div><dt>Driving licence</dt><dd>{selected.driving_license_number || "Not supplied"}</dd></div>
+                            <div><dt>Licence expiry</dt><dd>{selected.driving_license_expiry || "Not supplied"}</dd></div>
+                            <div><dt>Vehicle number</dt><dd>{selected.vehicle_number || "Not supplied"}</dd></div>
+                            <div><dt>Vehicle type</dt><dd>{selected.vehicle_type || "Not supplied"}</dd></div>
                             <div><dt>Status</dt><dd>{selected.status}</dd></div>
                         </dl>
                         {selected.status === "Pending" && (
@@ -322,14 +353,11 @@ export default function DeliveryRegister() {
                             </div>
                         )}
                         {selected.status === "Approved" && (
-                            <button
-                                type="button"
-                                className="reject"
-                                onClick={() => review(selected, "block")}
-                            >
-                                Block account
-                            </button>
+                            <button type="button" className="reject" onClick={() => review(selected, "block")}>Block account</button>
                         )}
+                        <button type="button" className="remove" onClick={() => {
+                            if (window.confirm(`Remove ${selected.name}'s registration?`)) review(selected, "remove");
+                        }}>Remove registration</button>
                     </section>
                 </div>
             )}

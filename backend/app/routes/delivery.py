@@ -71,6 +71,11 @@ def serialize_delivery_partner(partner: DeliveryPartner):
         "phone": partner.phone,
         "address": partner.address,
         "profile_photo": partner.profile_photo,
+        "aadhaar_number": f"XXXX-XXXX-{partner.aadhaar_number[-4:]}" if partner.aadhaar_number else None,
+        "driving_license_number": f"XXXX-{partner.driving_license_number[-4:]}" if partner.driving_license_number else None,
+        "driving_license_expiry": partner.driving_license_expiry,
+        "vehicle_number": partner.vehicle_number,
+        "vehicle_type": partner.vehicle_type,
         "status": partner.status,
         "availability_status": partner.availability_status,
         "delivery_number": partner.delivery_number,
@@ -179,6 +184,24 @@ def block_delivery_registration(
     return update_delivery_registration(registration_id, "Blocked", db)
 
 
+@router.delete("/registrations/{registration_id}")
+def remove_delivery_registration(
+    registration_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    partner = db.query(DeliveryPartner).filter(DeliveryPartner.id == registration_id).first()
+    if partner is None:
+        raise HTTPException(status_code=404, detail="Registration not found.")
+    if db.query(Delivery.id).filter(
+        (Delivery.assigned_partner_id == partner.id) | (Delivery.delivery_agent_id == partner.id)
+    ).first():
+        raise HTTPException(status_code=409, detail="This delivery person has linked delivery history and cannot be removed.")
+    db.delete(partner)
+    db.commit()
+    return {"message": "Delivery registration removed."}
+
+
 @portal_router.post("/register", status_code=status.HTTP_201_CREATED)
 async def register_delivery_partner(
     name: str = Form(..., min_length=2, max_length=150),
@@ -187,6 +210,11 @@ async def register_delivery_partner(
     confirm_password: str = Form(..., min_length=8, max_length=72),
     address: str = Form(..., min_length=5, max_length=500),
     phone: str = Form(..., min_length=10, max_length=20),
+    aadhaar_number: str = Form(..., min_length=12, max_length=12),
+    driving_license_number: str = Form(..., min_length=5, max_length=30),
+    driving_license_expiry: str = Form(..., min_length=4, max_length=20),
+    vehicle_number: str = Form(..., min_length=4, max_length=20),
+    vehicle_type: str = Form(..., min_length=2, max_length=40),
     photo: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
@@ -196,6 +224,11 @@ async def register_delivery_partner(
         raise HTTPException(status_code=422, detail="Password and confirmation do not match.")
     if not phone.isdigit() or len(phone) != 10:
         raise HTTPException(status_code=422, detail="Enter a valid 10-digit phone number.")
+    aadhaar_number = aadhaar_number.strip().replace(" ", "")
+    if not aadhaar_number.isdigit() or len(aadhaar_number) != 12:
+        raise HTTPException(status_code=422, detail="Enter a valid 12-digit Aadhaar number.")
+    if not driving_license_number.strip():
+        raise HTTPException(status_code=422, detail="Driving licence number is required.")
     if db.query(DeliveryPartner.id).filter(
         (DeliveryPartner.email == email) | (DeliveryPartner.phone == phone)
     ).first():
@@ -236,6 +269,11 @@ async def register_delivery_partner(
         address=address.strip(),
         hashed_password=hash_password(password),
         profile_photo=photo_url,
+        aadhaar_number=aadhaar_number,
+        driving_license_number=driving_license_number.strip().upper(),
+        driving_license_expiry=driving_license_expiry.strip(),
+        vehicle_number=vehicle_number.strip().upper(),
+        vehicle_type=vehicle_type.strip(),
     )
     db.add(partner)
     try:

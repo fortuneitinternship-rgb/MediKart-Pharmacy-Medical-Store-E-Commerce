@@ -24,6 +24,25 @@ const statCards = [
     ["Returned", "returned", "returned"],
 ];
 
+const getDeliveryGradient = (stats) => {
+    const values = [
+        [stats.delivered || 0, "#16a36a"],
+        [(stats.order_placed || 0) + (stats.order_confirmed || 0), "#f59e0b"],
+        [(stats.packed || 0) + (stats.shipped || 0), "#2563eb"],
+        [stats.out_for_delivery || 0, "#8b5cf6"],
+        [stats.delivery_failed || 0, "#ef4444"],
+        [(stats.cancelled || 0) + (stats.returned || 0), "#64748b"],
+    ];
+    const total = values.reduce((sum, [value]) => sum + value, 0);
+    if (!total) return "#e7edf5 0 100%";
+    let cursor = 0;
+    return `conic-gradient(${values.map(([value, color]) => {
+        const start = cursor;
+        cursor += (value / total) * 100;
+        return `${color} ${start}% ${cursor}%`;
+    }).join(", ")})`;
+};
+
 export default function DeliveryDashboard() {
     const [stats, setStats] = useState({});
     const [deliveries, setDeliveries] = useState([]);
@@ -98,6 +117,28 @@ export default function DeliveryDashboard() {
                     Refresh
                 </button>
             </div>
+
+            <section className="delivery-overview-card" aria-label="Delivery status overview">
+                <div className="delivery-overview-heading">
+                    <div><h2>Delivery Status Overview</h2><p>Live breakdown of all delivery records</p></div>
+                    <strong>{stats.total ?? deliveries.length} Total</strong>
+                </div>
+                <div className="delivery-overview-content">
+                    <div className="delivery-donut" style={{ "--delivery-chart": getDeliveryGradient(stats) }}>
+                        <span>{stats.total ? Math.round(((stats.delivered || 0) / stats.total) * 100) : 0}%<small>Delivered</small></span>
+                    </div>
+                    <div className="delivery-legend">
+                        {[
+                            ["Delivered", stats.delivered || 0, "#16a36a"],
+                            ["Pending / Placed", (stats.order_placed || 0) + (stats.order_confirmed || 0), "#f59e0b"],
+                            ["Packed / Shipped", (stats.packed || 0) + (stats.shipped || 0), "#2563eb"],
+                            ["Out for delivery", stats.out_for_delivery || 0, "#8b5cf6"],
+                            ["Failed", stats.delivery_failed || 0, "#ef4444"],
+                            ["Cancelled / Returned", (stats.cancelled || 0) + (stats.returned || 0), "#64748b"],
+                        ].map(([label, value, color]) => <div key={label}><i style={{ background: color }} /><span>{label}</span><b>{value}</b></div>)}
+                    </div>
+                </div>
+            </section>
 
             <div className="delivery-stats">
                 {statCards.map(([label, key, cssKey]) => (

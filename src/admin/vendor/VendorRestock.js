@@ -103,6 +103,22 @@ export default function VendorRestock() {
             {error && <p className="admin-alert admin-alert-error" role="alert">{error}</p>}
             {notice && <div className="admin-toast" role="status">{notice}</div>}
 
+            <section className="vendor-restock-summary">
+                <article><span>Low stock products</span><strong>{lowStock.length}</strong><small>Need supplier replenishment</small></article>
+                <article><span>Open vendor requests</span><strong>{vendorOrders.filter((order) => order.status === "Requested").length}</strong><small>Waiting for stock arrival</small></article>
+                <article><span>Received orders</span><strong>{vendorOrders.filter((order) => order.status === "Received").length}</strong><small>Stock added to catalogue</small></article>
+                <article><span>Total vendor orders</span><strong>{vendorOrders.length}</strong><small>All supplier transactions</small></article>
+            </section>
+            <section className="admin-section-surface vendor-restock-overview">
+                <div className="admin-section-header"><div><h2>Vendor order overview</h2><p>Supplier request status summary</p></div></div>
+                <div className="vendor-restock-bars">
+                    {[
+                        ["Requested", vendorOrders.filter((order) => order.status === "Requested").length, "#f59e0b"],
+                        ["Received", vendorOrders.filter((order) => order.status === "Received").length, "#16a36a"],
+                        ["Cancelled", vendorOrders.filter((order) => order.status === "Cancelled").length, "#ef4444"],
+                    ].map(([label, value, color]) => <div key={label}><span>{label}</span><div><i style={{ width: `${vendorOrders.length ? (value / vendorOrders.length) * 100 : 0}%`, background: color }} /></div><strong>{value}</strong></div>)}
+                </div>
+            </section>
             <section className="admin-section-surface">
                 <div className="admin-section-header">
                     <div>

@@ -104,4 +104,7 @@ def deactivate_category(
     """Soft-delete: products keep their category, it just stops being listed."""
     category = _get_category_or_404(db, category_id)
     category.is_active = False
+    # Removing a category also removes its products from the customer catalogue.
+    for product in category.products:
+        product.is_active = False
     db.commit()

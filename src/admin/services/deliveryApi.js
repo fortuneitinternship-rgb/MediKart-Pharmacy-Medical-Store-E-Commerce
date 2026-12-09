@@ -51,6 +51,11 @@ export const deliveryApi = {
         return response.data;
     },
 
+    removeRegistration: async (id) => {
+        const response = await api.delete(`/api/admin/deliveries/registrations/${id}`);
+        return response.data;
+    },
+
     blockAgent: async (id) => {
         const response = await api.post(
             `/api/admin/deliveries/registrations/${id}/block`,

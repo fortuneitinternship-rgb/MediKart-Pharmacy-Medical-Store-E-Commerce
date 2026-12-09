@@ -13,6 +13,11 @@ const emptyForm = {
     confirm_password: "",
     address: "",
     phone: "",
+    aadhaar_number: "",
+    driving_license_number: "",
+    driving_license_expiry: "",
+    vehicle_number: "",
+    vehicle_type: "",
 };
 
 export default function DeliveryRegistration() {
@@ -154,6 +159,33 @@ export default function DeliveryRegistration() {
                             value={form.phone}
                             onChange={updateField}
                         />
+                    </label>
+                    <label>
+                        Aadhaar card number
+                        <input name="aadhaar_number" inputMode="numeric" pattern="[0-9]{12}" maxLength={12} required value={form.aadhaar_number} onChange={updateField} placeholder="12-digit Aadhaar number" />
+                    </label>
+                    <label>
+                        Driving licence number
+                        <input name="driving_license_number" required maxLength={30} value={form.driving_license_number} onChange={updateField} />
+                    </label>
+                    <label>
+                        Driving licence expiry
+                        <input name="driving_license_expiry" type="date" required value={form.driving_license_expiry} onChange={updateField} />
+                    </label>
+                    <label>
+                        Vehicle number
+                        <input name="vehicle_number" required maxLength={20} value={form.vehicle_number} onChange={updateField} />
+                    </label>
+                    <label>
+                        Vehicle type
+                        <select name="vehicle_type" required value={form.vehicle_type} onChange={updateField}>
+                            <option value="">Select vehicle type</option>
+                            <option value="Motorcycle">Motorcycle</option>
+                            <option value="Scooter">Scooter</option>
+                            <option value="Bicycle">Bicycle</option>
+                            <option value="Car">Car</option>
+                            <option value="Other">Other</option>
+                        </select>
                     </label>
                     <label className="delivery-registration-photo-field">
                         Profile photo
