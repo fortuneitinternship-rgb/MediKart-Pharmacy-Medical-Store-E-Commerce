@@ -87,3 +87,6 @@
     flex-direction: column;
   }
 }
+
+.admin-prescription-evidence-actions { display:flex; flex-wrap:wrap; gap:10px; margin:10px 0; }
+.admin-prescription-preview video { display:block; background:#111827; border-radius:10px; }

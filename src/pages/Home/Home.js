@@ -10,7 +10,7 @@ function Home() {
   return (
     <>
       <HeroBanner />
-      <ShopByCategory />
+      <ShopByCategory placement="home" />
       <FeaturedProducts/>
       <TrendingProducts/>
       <FlashSale/>

@@ -20,9 +20,10 @@ export const submitOrderFeedback = async (feedback) => {
     return response.data;
 };
 
-export const uploadPrescription = async (file) => {
+export const uploadPrescription = async (file, videoProof) => {
     const formData = new FormData();
     formData.append("file", file);
+    formData.append("video_proof", videoProof);
     const response = await api.post("/api/prescriptions", formData, {
         headers: { "Content-Type": "multipart/form-data" },
     });

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../../services/api";
 import "./ShopByCategory.css";
@@ -31,35 +31,29 @@ const slugFor = (name = "") => {
   return known[normalized] || normalized.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 };
 
-function ShopByCategory({ showMoreButton = false }) {
+function ShopByCategory({ placement = "shop" }) {
   const [categories, setCategories] = useState([]);
-  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     let active = true;
     const loadCategories = async () => {
       try {
-        const { data } = await api.get("/api/categories");
+        const { data } = await api.get("/api/categories", { params: { placement } });
         if (active && Array.isArray(data)) {
           setCategories(data.filter((category) => category.is_active !== false));
         }
       } catch (error) {
         // Keep the category area usable when the API is temporarily unavailable.
-        if (active) setCategories(Object.entries(fallbackImages).map(([name, image], id) => ({
-          id: `fallback-${id}`, name: name.replace(/\b\w/g, (c) => c.toUpperCase()), image,
-        })));
+        if (active) setCategories([]);
       }
     };
     loadCategories();
     const refresh = () => loadCategories();
     window.addEventListener("categoriesUpdated", refresh);
     return () => { active = false; window.removeEventListener("categoriesUpdated", refresh); };
-  }, []);
+  }, [placement]);
 
-  const displayedCategories = useMemo(
-    () => (showAll || !showMoreButton ? categories : categories.slice(0, 4)),
-    [categories, showAll, showMoreButton],
-  );
+  const displayedCategories = categories;
 
   return (
     <section className="shop-category">
@@ -86,9 +80,6 @@ function ShopByCategory({ showMoreButton = false }) {
           </Link>;
         })}
       </div>
-      {showMoreButton && !showAll && categories.length > 4 && (
-        <div className="more-button-container"><button className="more-btn" onClick={() => setShowAll(true)}>More Categories</button></div>
-      )}
       {!categories.length && <p className="category-empty">No categories are available right now.</p>}
     </section>
   );

@@ -33,6 +33,8 @@ from app.schemas.submission import (
 router = APIRouter(tags=["Submissions"])
 logger = logging.getLogger(__name__)
 MAX_PRESCRIPTION_SIZE = 10 * 1024 * 1024
+MAX_PRESCRIPTION_VIDEO_SIZE = 15 * 1024 * 1024
+PRESCRIPTION_VIDEO_TYPES = {"video/mp4", "video/webm"}
 PRESCRIPTION_TYPES = {
     "application/pdf",
     "image/jpeg",
@@ -128,14 +130,20 @@ def delete_health_record(
 )
 async def upload_prescription(
     file: UploadFile = File(...),
+    video_proof: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if file.content_type not in PRESCRIPTION_TYPES:
-        raise HTTPException(
-            status_code=415,
-            detail="Upload a PDF, JPEG, or PNG prescription",
-        )
+        raise HTTPException(status_code=415, detail="Upload a PDF, JPEG, or PNG prescription")
+    if video_proof.content_type not in PRESCRIPTION_VIDEO_TYPES:
+        raise HTTPException(status_code=415, detail="Upload video proof in MP4 or WebM format")
+
+    video_content = await video_proof.read(MAX_PRESCRIPTION_VIDEO_SIZE + 1)
+    if not video_content:
+        raise HTTPException(status_code=400, detail="The video proof is empty")
+    if len(video_content) > MAX_PRESCRIPTION_VIDEO_SIZE:
+        raise HTTPException(status_code=413, detail="Video proof must be 15 MB or smaller")
 
     content = await file.read(MAX_PRESCRIPTION_SIZE + 1)
     if not content:
@@ -163,6 +171,9 @@ async def upload_prescription(
         filename=(file.filename or "prescription").replace("\\", "/").split("/")[-1],
         content_type=file.content_type,
         content=content,
+        video_proof_filename=(video_proof.filename or "video-proof").replace("\\", "/").split("/")[-1],
+        video_proof_content_type=video_proof.content_type,
+        video_proof_content=video_content,
         ocr_text=ocr_text,
         ocr_status=ocr_status,
     )
@@ -208,6 +219,8 @@ def get_admin_prescriptions(
             "content_type": prescription.content_type,
             "ocr_text": prescription.ocr_text,
             "ocr_status": prescription.ocr_status,
+            "has_video_proof": bool(prescription.video_proof_content),
+            "video_proof_filename": prescription.video_proof_filename,
             "created_at": prescription.created_at,
             "reviewed_at": prescription.reviewed_at,
         }
@@ -235,6 +248,27 @@ def get_admin_prescription_file(
         },
     )
 
+
+
+
+@router.get("/api/admin/prescriptions/{prescription_id}/video-proof")
+def get_admin_prescription_video(
+    prescription_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    prescription = db.get(Prescription, prescription_id)
+    if prescription is None or not prescription.video_proof_content:
+        raise HTTPException(status_code=404, detail="Prescription video proof not found.")
+    filename = (prescription.video_proof_filename or "video-proof").replace('"', "")
+    return Response(
+        content=prescription.video_proof_content,
+        media_type=prescription.video_proof_content_type or "video/mp4",
+        headers={
+            "Content-Disposition": f'inline; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 @router.post("/api/admin/prescriptions/{prescription_id}/recommendations")
 def send_prescription_recommendations(

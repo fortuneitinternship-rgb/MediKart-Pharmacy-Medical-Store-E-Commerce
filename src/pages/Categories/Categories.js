@@ -5,7 +5,7 @@ function Categories() {
 
     return (
         <div>
-            <ShopByCategory showMoreButton={true} />
+            <ShopByCategory placement="shop" showMoreButton={true} />
         </div>
     );
 }

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -305,9 +306,47 @@ function Layout() {
   );
 }
 
+
+function InactivityLogout() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    let timer;
+    const loggedIn = () => Boolean(
+      localStorage.getItem("access_token") ||
+      localStorage.getItem("accessToken") ||
+      localStorage.getItem("token") ||
+      localStorage.getItem("user")
+    );
+    const reset = () => {
+      window.clearTimeout(timer);
+      if (!loggedIn()) return;
+      timer = window.setTimeout(() => {
+        const adminSession = window.location.pathname.startsWith("/admin");
+        ["access_token", "accessToken", "token", "username", "isLoggedIn", "user"].forEach((key) => localStorage.removeItem(key));
+        window.dispatchEvent(new Event("userUpdated"));
+        window.alert("Your session expired due to 5 minutes of inactivity. Please log in again.");
+        navigate(adminSession ? "/admin/login" : "/login", { replace: true });
+      }, 5 * 60 * 1000);
+    };
+    const events = ["mousemove", "mousedown", "keydown", "scroll", "touchstart", "click"];
+    events.forEach((eventName) => window.addEventListener(eventName, reset, { passive: true }));
+    window.addEventListener("userUpdated", reset);
+    window.addEventListener("storage", reset);
+    reset();
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((eventName) => window.removeEventListener(eventName, reset));
+      window.removeEventListener("userUpdated", reset);
+      window.removeEventListener("storage", reset);
+    };
+  }, [navigate]);
+  return null;
+}
+
 function App() {
   return (
     <BrowserRouter>
+      <InactivityLogout />
       <Layout />
     </BrowserRouter>
   );

@@ -31,14 +31,14 @@ def _get_category_or_404(db: Session, category_id: int) -> Category:
 
 
 @router.get("", response_model=list[CategoryResponse])
-def list_categories(db: Session = Depends(get_db)):
+def list_categories(placement: str | None = None, db: Session = Depends(get_db)):
     """List all active categories (A-Z)."""
-    return (
-        db.query(Category)
-        .filter(Category.is_active.is_(True))
-        .order_by(Category.name)
-        .all()
-    )
+    query = db.query(Category).filter(Category.is_active.is_(True))
+    if placement == "home":
+        query = query.filter(Category.show_on_home.is_(True))
+    elif placement == "shop":
+        query = query.filter(Category.show_in_shop.is_(True))
+    return query.order_by(Category.name).all()
 
 
 @router.post(

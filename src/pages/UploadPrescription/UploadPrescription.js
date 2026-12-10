@@ -15,6 +15,7 @@ import { getApiErrorMessage } from "../../services/api";
 
 const UploadPrescription = () => {
     const [file, setFile] = useState(null);
+    const [videoProof, setVideoProof] = useState(null);
     const [prescriptions, setPrescriptions] = useState([]);
     const [isUploading, setIsUploading] = useState(false);
     const [error, setError] = useState("");
@@ -54,22 +55,36 @@ const UploadPrescription = () => {
         }
     };
 
-    const removeFile = () => {
-        setFile(null);
+    const removeFile = () => setFile(null);
+
+    const handleVideoChange = (event) => {
+        const selected = event.target.files?.[0];
+        if (!selected) return;
+        if (!["video/mp4", "video/webm"].includes(selected.type)) {
+            setError("Choose an MP4 or WebM video.");
+            setVideoProof(null);
+        } else if (selected.size > 15 * 1024 * 1024) {
+            setError("Video proof must be 15 MB or smaller.");
+            setVideoProof(null);
+        } else {
+            setError("");
+            setVideoProof(selected);
+        }
     };
 
     const submitPrescription = async () => {
-        if (!file) {
-            window.alert("Please upload a prescription.");
+        if (!file || !videoProof) {
+            window.alert("Please upload both the prescription and its video proof.");
             return;
         }
 
         setIsUploading(true);
         setError("");
         try {
-            const savedPrescription = await uploadPrescription(file);
+            const savedPrescription = await uploadPrescription(file, videoProof);
             setPrescriptions((current) => [savedPrescription, ...current]);
             setFile(null);
+            setVideoProof(null);
             window.alert(savedPrescription.ocr_status === "completed"
                 ? "Prescription uploaded. A pharmacist will review it before product recommendations are sent."
                 : "Prescription uploaded for manual review. Local OCR could not read this file.");
@@ -91,8 +106,7 @@ const UploadPrescription = () => {
                 <h2>Upload Prescription</h2>
 
                 <p>
-                    Upload your doctor's prescription to order
-                    medicines easily from MEDIKART.
+                    Upload your doctor's prescription and a short video proof for the pharmacist to review. PDF/JPEG/PNG up to 10 MB; MP4/WebM video up to 25 MB.
                 </p>
                 {error && <p role="alert">{error}</p>}
 
@@ -106,6 +120,13 @@ const UploadPrescription = () => {
                         onChange={handleFileChange}
                     />
                 </label>
+
+                <label className="upload-box">
+                    <FaUpload />
+                    <span>Choose Video Proof (MP4 / WebM, max 15 MB)</span>
+                    <input type="file" accept="video/mp4,video/webm" onChange={handleVideoChange} />
+                </label>
+                {videoProof && <div className="selected-file"><FaCheckCircle className="success-icon" /><div><h4>{videoProof.name}</h4><p>{(videoProof.size / 1024 / 1024).toFixed(2)} MB · Video proof</p></div><button type="button" className="delete-file" onClick={() => setVideoProof(null)} aria-label="Remove video proof"><FaTrash /></button></div>}
 
                 {file && (
                     <div className="selected-file">
@@ -134,9 +155,9 @@ const UploadPrescription = () => {
                     type="button"
                     className="submit-btn"
                     onClick={submitPrescription}
-                    disabled={isUploading}
+                    disabled={isUploading || !file || !videoProof}
                 >
-                    {isUploading ? "Uploading..." : "Upload Prescription"}
+                    {isUploading ? "Uploading..." : "Submit Prescription & Video Proof"}
                 </button>
 
                 {prescriptions.length > 0 && (

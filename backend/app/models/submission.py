@@ -84,6 +84,11 @@ class Prescription(Base):
     content: Mapped[bytes] = mapped_column(
         LargeBinary().with_variant(MEDIUMBLOB(), "mysql"), nullable=False
     )
+    video_proof_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    video_proof_content_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    video_proof_content: Mapped[bytes | None] = mapped_column(
+        LargeBinary().with_variant(MEDIUMBLOB(), "mysql"), nullable=True
+    )
     ocr_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     ocr_status: Mapped[str] = mapped_column(
         String(30), nullable=False, default="pending"

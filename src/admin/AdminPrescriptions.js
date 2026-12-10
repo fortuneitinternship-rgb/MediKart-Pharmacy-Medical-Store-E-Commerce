@@ -9,6 +9,7 @@ export default function AdminPrescriptions({ products = [] }) {
   const [verified, setVerified] = useState({});
   const [messages, setMessages] = useState({});
   const [preview, setPreview] = useState(null);
+  const [videoPreview, setVideoPreview] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState(null);
@@ -32,7 +33,8 @@ export default function AdminPrescriptions({ products = [] }) {
 
   useEffect(() => () => {
     if (preview?.url) URL.revokeObjectURL(preview.url);
-  }, [preview]);
+    if (videoPreview?.url) URL.revokeObjectURL(videoPreview.url);
+  }, [preview, videoPreview]);
 
   const openFile = async (prescription) => {
     setError("");
@@ -48,6 +50,19 @@ export default function AdminPrescriptions({ products = [] }) {
       });
     } catch (fileError) {
       setError(getApiErrorMessage(fileError, "Unable to open this prescription file."));
+    }
+  };
+
+  const openVideoProof = async (prescription) => {
+    setError("");
+    try {
+      const response = await api.get(`/api/admin/prescriptions/${prescription.id}/video-proof`, { responseType: "blob" });
+      setVideoPreview((current) => {
+        if (current?.url) URL.revokeObjectURL(current.url);
+        return { filename: prescription.video_proof_filename || "Video proof", url: URL.createObjectURL(response.data) };
+      });
+    } catch (videoError) {
+      setError(getApiErrorMessage(videoError, "Unable to open the video proof."));
     }
   };
 
@@ -116,9 +131,14 @@ export default function AdminPrescriptions({ products = [] }) {
             </span>
           </header>
           <p><strong>OCR status:</strong> {prescription.ocr_status}</p>
-          <button className="admin-secondary-btn" type="button" onClick={() => openFile(prescription)}>
-            Open original prescription
-          </button>
+          <div className="admin-prescription-evidence-actions">
+            <button className="admin-secondary-btn" type="button" onClick={() => openFile(prescription)}>
+              Open original prescription
+            </button>
+            {prescription.has_video_proof && <button className="admin-secondary-btn" type="button" onClick={() => openVideoProof(prescription)}>
+              View video proof
+            </button>}
+          </div>
           <h3>Text extracted on this server</h3>
           <pre className="admin-ocr-text">
             {prescription.ocr_text || "Text could not be extracted. Review the original document manually."}
@@ -163,6 +183,16 @@ export default function AdminPrescriptions({ products = [] }) {
           </button>
         </article>
       ))}
+      {videoPreview && (
+        <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) { URL.revokeObjectURL(videoPreview.url); setVideoPreview(null); }
+        }}>
+          <section className="admin-product-modal admin-prescription-preview" role="dialog" aria-modal="true" aria-label={`Video proof: ${videoPreview.filename}`}>
+            <header><div><h2>{videoPreview.filename}</h2></div><button className="admin-icon-btn" onClick={() => { URL.revokeObjectURL(videoPreview.url); setVideoPreview(null); }} aria-label="Close video">×</button></header>
+            <video controls playsInline src={videoPreview.url} style={{ width: "100%", maxHeight: "70vh" }}>Your browser cannot play this video.</video>
+          </section>
+        </div>
+      )}
       {preview && (
         <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setPreview(null);
