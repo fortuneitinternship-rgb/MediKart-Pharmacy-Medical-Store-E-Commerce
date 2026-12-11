@@ -1,30 +1,36 @@
+
 import React from "react";
-import {
-    render,
-    screen,
-    fireEvent,
-} from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
+import "@testing-library/jest-dom";
 import { MemoryRouter } from "react-router-dom";
 
 import AccountDropdown from "./AccountDropdown";
+import { logoutUser } from "../../api/loginApi";
 
+// Mock logout API
+jest.mock("../../api/loginApi", () => ({
+    logoutUser: jest.fn(),
+}));
+
+// Mock CSS
+jest.mock("./AccountDropdown.css", () => ({}));
+
+// Mock navigation
 const mockNavigate = jest.fn();
 
-jest.mock("react-router-dom", () => ({
-    ...jest.requireActual("react-router-dom"),
+jest.mock("react-router-dom", () => {
+    const actual = jest.requireActual("react-router-dom");
 
-    useNavigate: () => mockNavigate,
-}));
+    return {
+        ...actual,
+        useNavigate: () => mockNavigate,
+    };
+});
 
 describe("AccountDropdown Component", () => {
     beforeEach(() => {
-        localStorage.clear();
         jest.clearAllMocks();
     });
-
-    // ==========================================
-    // HELPER
-    // ==========================================
 
     const renderComponent = (props = {}) => {
         return render(
@@ -34,499 +40,213 @@ describe("AccountDropdown Component", () => {
         );
     };
 
-    // ==========================================
-    // BASIC RENDERING
-    // ==========================================
-
-    test("renders account dropdown", () => {
+    test("renders AccountDropdown component", () => {
         renderComponent();
 
         expect(
             screen.getByText("My Account")
         ).toBeInTheDocument();
-
-        expect(
-            screen.getByText(/Hi,/)
-        ).toBeInTheDocument();
     });
-
-    // ==========================================
-    // DEFAULT USERNAME
-    // ==========================================
 
     test("renders default username", () => {
         renderComponent();
 
         expect(
-            screen.getByText(/Hi, Satender/)
+            screen.getByText(/hi,/i)
         ).toBeInTheDocument();
     });
 
-    // ==========================================
-    // CUSTOM USERNAME
-    // ==========================================
-
-    test("renders custom username", () => {
-        renderComponent({
-            username: "Test User",
-        });
+    test("renders provided username", () => {
+        renderComponent({ username: "Test User" });
 
         expect(
-            screen.getByText(/Hi, Test User/)
+            screen.getByText(/test user/i)
         ).toBeInTheDocument();
     });
-
-    // ==========================================
-    // PROFILE
-    // ==========================================
 
     test("renders My Profile link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /My Profile/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/profile"
-        );
+        expect(
+            screen.getByRole("link", { name: /my profile/i })
+        ).toHaveAttribute("href", "/profile");
     });
-
-    // ==========================================
-    // MY ORDERS
-    // ==========================================
 
     test("renders My Orders link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /My Orders/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/orders"
-        );
+        expect(
+            screen.getByRole("link", { name: /my orders/i })
+        ).toHaveAttribute("href", "/orders");
     });
-
-    // ==========================================
-    // ORDER HISTORY
-    // ==========================================
 
     test("renders Order History link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /Order History/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/order-history"
-        );
+        expect(
+            screen.getByRole("link", { name: /order history/i })
+        ).toHaveAttribute("href", "/order-history");
     });
-
-    // ==========================================
-    // TRACK ORDER
-    // ==========================================
 
     test("renders Track Order link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /Track Order/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/track-order"
-        );
+        expect(
+            screen.getByRole("link", { name: /track order/i })
+        ).toHaveAttribute("href", "/track-order");
     });
-
-    // ==========================================
-    // WISHLIST
-    // ==========================================
 
     test("renders Wishlist link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /Wishlist/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/wishlist"
-        );
+        expect(
+            screen.getByRole("link", { name: /wishlist/i })
+        ).toHaveAttribute("href", "/wishlist");
     });
-
-    // ==========================================
-    // MY CART
-    // ==========================================
 
     test("renders My Cart link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /My Cart/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/cart"
-        );
+        expect(
+            screen.getByRole("link", { name: /my cart/i })
+        ).toHaveAttribute("href", "/cart");
     });
-
-    // ==========================================
-    // SAVED PAYMENTS
-    // ==========================================
 
     test("renders Saved Payments link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /Saved Payments/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/payments"
-        );
+        expect(
+            screen.getByRole("link", { name: /saved payments/i })
+        ).toHaveAttribute("href", "/payments");
     });
-
-    // ==========================================
-    // SAVED ADDRESSES
-    // ==========================================
 
     test("renders Saved Addresses link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /Saved Addresses/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/addresses"
-        );
+        expect(
+            screen.getByRole("link", { name: /saved addresses/i })
+        ).toHaveAttribute("href", "/addresses");
     });
-
-    // ==========================================
-    // UPLOAD PRESCRIPTION
-    // ==========================================
 
     test("renders Upload Prescription link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /Upload Prescription/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/upload-prescription"
-        );
+        expect(
+            screen.getByRole("link", { name: /upload prescription/i })
+        ).toHaveAttribute("href", "/upload-prescription");
     });
-
-    // ==========================================
-    // HEALTH RECORDS
-    // ==========================================
 
     test("renders Health Records link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /Health Records/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/health-records"
-        );
+        expect(
+            screen.getByRole("link", { name: /health records/i })
+        ).toHaveAttribute("href", "/health-records");
     });
 
-    // ==========================================
-    // OFFERS
-    // ==========================================
-
-    test("renders Offers & Coupons link", () => {
+    test("renders Offers and Coupons link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /Offers & Coupons/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/offers"
-        );
+        expect(
+            screen.getByRole("link", { name: /offers & coupons/i })
+        ).toHaveAttribute("href", "/offers");
     });
-
-    // ==========================================
-    // NOTIFICATIONS
-    // ==========================================
 
     test("renders Notifications link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /Notifications/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/notifications"
-        );
+        expect(
+            screen.getByRole("link", { name: /notifications/i })
+        ).toHaveAttribute("href", "/notifications");
     });
-
-    // ==========================================
-    // SETTINGS
-    // ==========================================
 
     test("renders Settings link", () => {
         renderComponent();
 
-        const link =
-            screen.getByRole("link", {
-                name: /Settings/i,
-            });
-
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute(
-            "href",
-            "/settings"
-        );
+        expect(
+            screen.getByRole("link", { name: /settings/i })
+        ).toHaveAttribute("href", "/settings");
     });
 
-    // ==========================================
-    // ALL LINKS
-    // ==========================================
-
-    test("renders all account navigation links", () => {
+    test("renders all 13 navigation links", () => {
         renderComponent();
 
-        const expectedLinks = [
-            "My Profile",
-            "My Orders",
-            "Order History",
-            "Track Order",
-            "Wishlist",
-            "My Cart",
-            "Saved Payments",
-            "Saved Addresses",
-            "Upload Prescription",
-            "Health Records",
-            "Offers & Coupons",
-            "Notifications",
-            "Settings",
-        ];
-
-        expectedLinks.forEach((linkName) => {
-            expect(
-                screen.getByRole("link", {
-                    name: new RegExp(linkName, "i"),
-                })
-            ).toBeInTheDocument();
-        });
+        expect(screen.getAllByRole("link")).toHaveLength(13);
     });
-
-    // ==========================================
-    // LOGOUT BUTTON
-    // ==========================================
 
     test("renders Logout button", () => {
         renderComponent();
 
         expect(
-            screen.getByRole("button", {
-                name: /Logout/i,
-            })
+            screen.getByRole("button", { name: /logout/i })
         ).toBeInTheDocument();
     });
 
-    // ==========================================
-    // LOGOUT - LOCAL STORAGE
-    // ==========================================
-
-    test("removes username from localStorage on logout", () => {
-        localStorage.setItem(
-            "username",
-            "Test User"
-        );
-
-        localStorage.setItem(
-            "isLoggedIn",
-            "true"
-        );
+    test("calls logoutUser when Logout is clicked", () => {
+        logoutUser.mockReturnValue(undefined);
 
         renderComponent();
 
         fireEvent.click(
-            screen.getByRole("button", {
-                name: /Logout/i,
-            })
+            screen.getByRole("button", { name: /logout/i })
         );
 
-        expect(
-            localStorage.getItem("username")
-        ).toBeNull();
+        expect(logoutUser).toHaveBeenCalledTimes(1);
     });
 
-    test("removes login status from localStorage on logout", () => {
-        localStorage.setItem(
-            "isLoggedIn",
-            "true"
-        );
+    test("navigates to home after logout", () => {
+        logoutUser.mockReturnValue(undefined);
 
         renderComponent();
 
         fireEvent.click(
-            screen.getByRole("button", {
-                name: /Logout/i,
-            })
+            screen.getByRole("button", { name: /logout/i })
         );
+
+        expect(mockNavigate).toHaveBeenCalledWith("/", {
+            replace: true,
+        });
+    });
+
+    test("renders account dropdown container", () => {
+        const { container } = renderComponent();
 
         expect(
-            localStorage.getItem("isLoggedIn")
-        ).toBeNull();
+            container.querySelector(".account-dropdown")
+        ).toBeInTheDocument();
     });
 
-    // ==========================================
-    // LOGOUT - NAVIGATION
-    // ==========================================
-
-    test("navigates to login page after logout", () => {
-        renderComponent();
-
-        fireEvent.click(
-            screen.getByRole("button", {
-                name: /Logout/i,
-            })
-        );
-
-        expect(mockNavigate).toHaveBeenCalledWith(
-            "/login"
-        );
-    });
-
-    // ==========================================
-    // LOGOUT - EVENT
-    // ==========================================
-
-    test("dispatches userUpdated event on logout", () => {
-        const dispatchSpy = jest.spyOn(
-            window,
-            "dispatchEvent"
-        );
-
-        renderComponent();
-
-        fireEvent.click(
-            screen.getByRole("button", {
-                name: /Logout/i,
-            })
-        );
-
-        expect(dispatchSpy).toHaveBeenCalled();
-
-        const event = dispatchSpy.mock.calls.find(
-            ([event]) =>
-                event?.type === "userUpdated"
-        );
-
-        expect(event).toBeDefined();
-
-        dispatchSpy.mockRestore();
-    });
-
-    // ==========================================
-    // LOGOUT COMPLETE BEHAVIOR
-    // ==========================================
-
-    test("performs complete logout behavior", () => {
-        localStorage.setItem(
-            "username",
-            "Test User"
-        );
-
-        localStorage.setItem(
-            "isLoggedIn",
-            "true"
-        );
-
-        renderComponent();
-
-        fireEvent.click(
-            screen.getByRole("button", {
-                name: /Logout/i,
-            })
-        );
+    test("renders account header", () => {
+        const { container } = renderComponent();
 
         expect(
-            localStorage.getItem("username")
-        ).toBeNull();
-
-        expect(
-            localStorage.getItem("isLoggedIn")
-        ).toBeNull();
-
-        expect(mockNavigate).toHaveBeenCalledWith(
-            "/login"
-        );
+            container.querySelector(".account-header")
+        ).toBeInTheDocument();
     });
 
-    // ==========================================
-    // LINK COUNT
-    // ==========================================
-
-    test("renders exactly 13 account navigation links", () => {
-        renderComponent();
-
-        const links =
-            screen.getAllByRole("link");
-
-        expect(links).toHaveLength(13);
-    });
-
-    // ==========================================
-    // LOGOUT IS NOT A LINK
-    // ==========================================
-
-    test("renders logout as a button", () => {
-        renderComponent();
-
-        const logoutButton =
-            screen.getByRole("button", {
-                name: /Logout/i,
-            });
+    test("renders account divider", () => {
+        const { container } = renderComponent();
 
         expect(
-            logoutButton.tagName
-        ).toBe("BUTTON");
+            container.querySelector(".account-divider")
+        ).toBeInTheDocument();
+    });
+
+    test("renders logout button with correct CSS class", () => {
+        renderComponent();
+
+        expect(
+            screen.getByRole("button", { name: /logout/i })
+        ).toHaveClass("logout-btn");
+    });
+
+    test("renders navigation items with correct CSS class", () => {
+        renderComponent();
+
+        const links = screen.getAllByRole("link");
+
+        links.forEach((link) => {
+            expect(link).toHaveClass("account-item");
+        });
     });
 });

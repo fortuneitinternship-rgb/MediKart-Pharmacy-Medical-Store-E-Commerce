@@ -1,289 +1,196 @@
+
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import "@testing-library/jest-dom";
 import ShopByCategory from "./ShopByCategory";
+import api from "../../services/api";
+
+// Mock API
+jest.mock("../../services/api", () => ({
+  get: jest.fn(),
+}));
+
+// Mock CSS
+jest.mock("./ShopByCategory.css", () => ({}));
+
+// Mock category images
+jest.mock("../../assets/categories/medicines.jpg", () => "medicines.jpg");
+jest.mock("../../assets/categories/healthcare.png", () => "healthcare.png");
+jest.mock("../../assets/categories/vitamins.png", () => "vitamins.png");
+jest.mock("../../assets/categories/personalcare.png", () => "personalcare.png");
+jest.mock("../../assets/categories/babycare.png", () => "babycare.png");
+jest.mock("../../assets/categories/medicaldevices.png", () => "medicaldevices.png");
+jest.mock("../../assets/categories/eye-care.png", () => "eye-care.png");
+jest.mock("../../assets/categories/premium-healthcare.png", () => "premium-healthcare.png");
+jest.mock("../../assets/categories/hair-care.png", () => "hair-care.png");
+jest.mock("../../assets/categories/womencare.png", () => "womencare.png");
+
+// Mock React Router
+jest.mock("react-router-dom", () => ({
+  Link: ({ to, children, ...props }) => (
+    <a href={to} {...props}>{children}</a>
+  ),
+}));
 
 describe("ShopByCategory Component", () => {
-  const renderComponent = (props = {}) => {
-    return render(
-      <MemoryRouter>
-        <ShopByCategory {...props} />
-      </MemoryRouter>
-    );
-  };
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
 
-  // 1. Check heading
-  test("renders Shop by Category heading", () => {
-    renderComponent();
+  test("renders Shop by Category heading", async () => {
+    api.get.mockResolvedValue({ data: [] });
+
+    render(<ShopByCategory />);
 
     expect(
-      screen.getByRole("heading", {
-        name: /shop by category/i,
-      })
+      screen.getByRole("heading", { name: /shop by category/i })
     ).toBeInTheDocument();
   });
 
-  // 2. Check View All link
-  test("renders View All link", () => {
-    renderComponent();
+  test("renders View All link", async () => {
+    api.get.mockResolvedValue({ data: [] });
 
-    const viewAll = screen.getByRole("link", {
-      name: /view all/i,
+    render(<ShopByCategory />);
+
+    expect(
+      screen.getByRole("link", { name: /view all/i })
+    ).toHaveAttribute("href", "/categories");
+  });
+
+  test("calls categories API with default placement", async () => {
+    api.get.mockResolvedValue({ data: [] });
+
+    render(<ShopByCategory />);
+
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith("/api/categories", {
+        params: { placement: "shop" },
+      });
+    });
+  });
+
+  test("displays categories returned by API", async () => {
+    api.get.mockResolvedValue({
+      data: [
+        { id: 1, name: "Medicines", is_active: true },
+        { id: 2, name: "Healthcare", is_active: true },
+      ],
     });
 
-    expect(viewAll).toBeInTheDocument();
-    expect(viewAll).toHaveAttribute("href", "/categories");
+    render(<ShopByCategory />);
+
+    expect(await screen.findByText("Medicines")).toBeInTheDocument();
+    expect(screen.getByText("Healthcare")).toBeInTheDocument();
   });
 
-  // 3. Check first 4 categories by default
-  test("shows only 4 categories by default", () => {
-    renderComponent();
-
-    expect(
-      screen.getByText("Medicines")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Vitamins & Supplements")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Personal Care")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Baby Care")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.queryByText("Medical Devices")
-    ).not.toBeInTheDocument();
-  });
-
-  // 4. Check More Categories button
-  test("does not show More Categories button by default", () => {
-    renderComponent();
-
-    expect(
-      screen.queryByRole("button", {
-        name: /more categories/i,
-      })
-    ).not.toBeInTheDocument();
-  });
-
-  // 5. Check More Categories button when prop is true
-  test("shows More Categories button when showMoreButton is true", () => {
-    renderComponent({
-      showMoreButton: true,
+  test("does not display inactive categories", async () => {
+    api.get.mockResolvedValue({
+      data: [
+        { id: 1, name: "Medicines", is_active: true },
+        { id: 2, name: "Healthcare", is_active: false },
+      ],
     });
 
-    expect(
-      screen.getByRole("button", {
-        name: /more categories/i,
-      })
-    ).toBeInTheDocument();
+    render(<ShopByCategory />);
+
+    expect(await screen.findByText("Medicines")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.queryByText("Healthcare")).not.toBeInTheDocument();
+    });
   });
 
-  // 6. Check all categories after clicking More Categories
-  test("shows all categories after clicking More Categories", () => {
-    renderComponent({
-      showMoreButton: true,
+  test("generates correct category navigation URL", async () => {
+    api.get.mockResolvedValue({
+      data: [
+        { id: 1, name: "Personal Care", is_active: true },
+      ],
     });
 
-    const moreButton = screen.getByRole("button", {
-      name: /more categories/i,
-    });
+    render(<ShopByCategory />);
 
-    fireEvent.click(moreButton);
-
-    expect(
-      screen.getByText("Medicines")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Vitamins & Supplements")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Personal Care")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Baby Care")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Medical Devices")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Healthcare")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Eye Care")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Premium Healthcare")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Hair Care")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText("Women's Health")
-    ).toBeInTheDocument();
-  });
-
-  // 7. More Categories button disappears after clicking
-  test("hides More Categories button after showing all categories", () => {
-    renderComponent({
-      showMoreButton: true,
-    });
-
-    const moreButton = screen.getByRole("button", {
-      name: /more categories/i,
-    });
-
-    fireEvent.click(moreButton);
-
-    expect(
-      screen.queryByRole("button", {
-        name: /more categories/i,
-      })
-    ).not.toBeInTheDocument();
-  });
-
-  // 8. Check all category images
-  test("renders correct category images", () => {
-    renderComponent({
-      showMoreButton: true,
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /more categories/i,
-      })
-    );
-
-    const images = screen.getAllByRole("img");
-
-    expect(images).toHaveLength(10);
-
-    expect(
-      screen.getByAltText("Medicines")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByAltText("Vitamins & Supplements")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByAltText("Personal Care")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByAltText("Baby Care")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByAltText("Medical Devices")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByAltText("Healthcare")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByAltText("Eye Care")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByAltText("Premium Healthcare")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByAltText("Hair Care")
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByAltText("Women's Health")
-    ).toBeInTheDocument();
-  });
-
-  // 9. Check Medicines link
-  test("Medicines has correct link", () => {
-    renderComponent();
-
-    const medicinesLink = screen.getByRole("link", {
-      name: /medicines/i,
-    });
-
-    expect(medicinesLink).toHaveAttribute(
-      "href",
-      "/shop/medicines"
-    );
-  });
-
-  // 10. Check Vitamins link
-  test("Vitamins has correct link", () => {
-    renderComponent();
-
-    const vitaminsLink = screen.getByRole("link", {
-      name: /vitamins & supplements/i,
-    });
-
-    expect(vitaminsLink).toHaveAttribute(
-      "href",
-      "/shop/vitamins"
-    );
-  });
-
-  // 11. Check Personal Care link
-  test("Personal Care has correct link", () => {
-    renderComponent();
-
-    const personalCareLink = screen.getByRole("link", {
+    const category = await screen.findByRole("link", {
       name: /personal care/i,
     });
 
-    expect(personalCareLink).toHaveAttribute(
-      "href",
-      "/shop/personal-care"
-    );
+    expect(category).toHaveAttribute("href", "/shop/personal-care");
   });
 
-  // 12. Check category cards
-  test("category cards should contain links", () => {
-    renderComponent();
-
-    const links = screen.getAllByRole("link");
-
-    // 4 category links + View All
-    expect(links).toHaveLength(5);
-  });
-
-  // 13. Check all 10 category links
-  test("all categories have valid links", () => {
-    renderComponent({
-      showMoreButton: true,
+  test("uses fallback image when category image is missing", async () => {
+    api.get.mockResolvedValue({
+      data: [
+        { id: 1, name: "Medicines", is_active: true },
+      ],
     });
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /more categories/i,
+    render(<ShopByCategory />);
+
+    const image = await screen.findByAltText("Medicines");
+
+    expect(image).toHaveAttribute("src", "medicines.jpg");
+  });
+
+  test("displays empty message when no categories are available", async () => {
+    api.get.mockResolvedValue({ data: [] });
+
+    render(<ShopByCategory />);
+
+    expect(
+      await screen.findByText("No categories are available right now.")
+    ).toBeInTheDocument();
+  });
+
+  test("handles API errors without crashing", async () => {
+    api.get.mockRejectedValue(new Error("API Error"));
+
+    render(<ShopByCategory />);
+
+    expect(
+      await screen.findByText("No categories are available right now.")
+    ).toBeInTheDocument();
+  });
+
+  test("supports custom placement", async () => {
+    api.get.mockResolvedValue({ data: [] });
+
+    render(<ShopByCategory placement="home" />);
+
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith("/api/categories", {
+        params: { placement: "home" },
+      });
+    });
+  });
+
+  test("refreshes categories when categoriesUpdated event fires", async () => {
+    api.get
+      .mockResolvedValueOnce({
+        data: [{ id: 1, name: "Medicines", is_active: true }],
       })
-    );
+      .mockResolvedValueOnce({
+        data: [{ id: 2, name: "Healthcare", is_active: true }],
+      });
 
-    const links = screen.getAllByRole("link");
+    render(<ShopByCategory />);
 
-    // 10 categories + View All
-    expect(links).toHaveLength(11);
+    expect(await screen.findByText("Medicines")).toBeInTheDocument();
 
-    links.forEach((link) => {
-      expect(link).toHaveAttribute("href");
+    fireEvent(window, new Event("categoriesUpdated"));
+
+    expect(await screen.findByText("Healthcare")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledTimes(2);
     });
+  });
+
+  test("renders categories with active status missing", async () => {
+    api.get.mockResolvedValue({
+      data: [{ id: 1, name: "Medicines" }],
+    });
+
+    render(<ShopByCategory />);
+
+    expect(await screen.findByText("Medicines")).toBeInTheDocument();
   });
 });

@@ -1,10 +1,9 @@
-
 import {
     FULFILMENT_STATUSES,
     ADMIN_NEXT_STATUSES,
     PARTNER_STATUSES,
     statusClassName,
-} from "./fulfilment";
+} from "./fulfilmentStatuses";
 
 describe("Fulfilment Workflow", () => {
 

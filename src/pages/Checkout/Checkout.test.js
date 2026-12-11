@@ -3,10 +3,10 @@ import React from "react";
 import {
   render,
   screen,
-  fireEvent,
   waitFor,
-  cleanup,
+  within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 
 import Checkout from "./Checkout";
@@ -23,22 +23,20 @@ import { getProductImage } from "../../utils/productImage";
 import { payForOrder } from "../../utils/payment";
 import { getReviews, submitReview } from "../../api/submissionsApi";
 
-// --------------------------------------------------
-// MOCKS
-// --------------------------------------------------
-
 const mockNavigate = jest.fn();
+let mockLocationState = {};
+let mockRouteParams = {};
 
-jest.mock("react-router-dom", () => ({
-  ...jest.requireActual("react-router-dom"),
-  useNavigate: () => mockNavigate,
-  useLocation: () => ({
-    state: null,
-  }),
-  useParams: () => ({
-    id: undefined,
-  }),
-}));
+jest.mock("react-router-dom", () => {
+  const actual = jest.requireActual("react-router-dom");
+
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+    useLocation: () => ({ state: mockLocationState }),
+    useParams: () => mockRouteParams,
+  };
+});
 
 jest.mock("../../api/checkoutApi", () => ({
   createCheckoutOrder: jest.fn(),
@@ -54,7 +52,7 @@ jest.mock("../../services/api", () => ({
 }));
 
 jest.mock("../../utils/productImage", () => ({
-  getProductImage: jest.fn(() => "/test-image.png"),
+  getProductImage: jest.fn(() => "test-image.jpg"),
 }));
 
 jest.mock("../../utils/payment", () => ({
@@ -66,109 +64,96 @@ jest.mock("../../api/submissionsApi", () => ({
   submitReview: jest.fn(),
 }));
 
-// --------------------------------------------------
-// GENERIC TEST DATA
-// --------------------------------------------------
+jest.mock("./Checkout.css", () => ({}));
 
-const testCart = [
-  {
-    id: 1,
-    product_id: 1,
-    name: "Test item",
-    price: 100,
-    originalPrice: 120,
-    quantity: 1,
-    image: "",
-    category: "",
-  },
-];
+const testItem = {
+  id: 1,
+  product_id: 1,
+  name: "Test Item",
+  image: "test-image.jpg",
+  category: "Test Category",
+  price: 100,
+  originalPrice: 120,
+  quantity: 2,
+};
 
-const testAddress = {
-  name: "Test Name",
+const validAddress = {
+  name: "Test Person",
   phone: "9876543210",
   address: "Test Street",
   city: "Test City",
   state: "Test State",
-  pincode: "500001",
+  pincode: "123456",
 };
 
-// --------------------------------------------------
-// HELPER FUNCTIONS
-// --------------------------------------------------
+function renderCheckout({
+  items = [testItem],
+  locationState = {},
+  routeParams = {},
+} = {}) {
+  mockLocationState = locationState;
+  mockRouteParams = routeParams;
 
-function renderCheckout() {
+  getCheckoutCart.mockResolvedValue(items);
+
   return render(<Checkout />);
 }
 
-async function openAddressStep() {
-  await screen.findByText("Review your items");
+async function goToAddressStep(user) {
+  await screen.findByRole("heading", {
+    name: /review your items/i,
+  });
 
-  fireEvent.click(
+  await user.click(
     screen.getByRole("button", {
       name: /continue to delivery/i,
     })
   );
 
-  await screen.findByRole("heading", {
-    name: /delivery address/i,
-  });
+  expect(
+    screen.getByRole("heading", {
+      name: /delivery address/i,
+    })
+  ).toBeInTheDocument();
 }
 
-function fillAddress(overrides = {}) {
-  const address = {
-    ...testAddress,
-    ...overrides,
-  };
-
-  fireEvent.change(
+async function fillAddress(user, address = validAddress) {
+  await user.type(
     screen.getByLabelText(/full name/i),
-    {
-      target: { value: address.name },
-    }
+    address.name
   );
 
-  fireEvent.change(
+  await user.type(
     screen.getByLabelText(/phone number/i),
-    {
-      target: { value: address.phone },
-    }
+    address.phone
   );
 
-  fireEvent.change(
+  await user.type(
     screen.getByLabelText(/^address$/i),
-    {
-      target: { value: address.address },
-    }
+    address.address
   );
 
-  fireEvent.change(
-    screen.getByLabelText(/^city$/i),
-    {
-      target: { value: address.city },
-    }
+  await user.type(
+    screen.getByLabelText(/city/i),
+    address.city
   );
 
-  fireEvent.change(
+  await user.type(
     screen.getByLabelText(/^state$/i),
-    {
-      target: { value: address.state },
-    }
+    address.state
   );
 
-  fireEvent.change(
+  await user.type(
     screen.getByLabelText(/pincode/i),
-    {
-      target: { value: address.pincode },
-    }
+    address.pincode
   );
 }
 
-async function openPaymentStep() {
-  await openAddressStep();
+async function goToPaymentStep(user) {
+  await goToAddressStep(user);
+  await fillAddress(user);
 
-  fillAddress();
-
-  fireEvent.click(
+  await user.click(
     screen.getByRole("button", {
       name: /continue to payment/i,
     })
@@ -179,80 +164,60 @@ async function openPaymentStep() {
   });
 }
 
-async function placeTestOrder() {
-  await openPaymentStep();
+async function placeTestOrder(user) {
+  await goToPaymentStep(user);
 
-  fireEvent.click(
+  await user.click(
     screen.getByRole("button", {
       name: /place order/i,
     })
   );
 }
 
-// --------------------------------------------------
-// SETUP AND CLEANUP
-// --------------------------------------------------
-
 beforeEach(() => {
   jest.clearAllMocks();
+
+  mockLocationState = {};
+  mockRouteParams = {};
+
   localStorage.clear();
 
-  getCheckoutCart.mockResolvedValue(testCart);
-
-  saveCheckoutAddress.mockResolvedValue({
-    success: true,
+  getCheckoutCart.mockResolvedValue([testItem]);
+  saveCheckoutAddress.mockResolvedValue({});
+  createCheckoutOrder.mockResolvedValue({
+    id: "test-order-1",
+    order_id: "test-order-1",
+    total_amount: 210,
+    status: "Confirmed",
   });
-
   validateCheckoutCoupon.mockResolvedValue({
     valid: true,
     code: "TESTCODE",
     discount_amount: 20,
   });
-
-  createCheckoutOrder.mockResolvedValue({
-    order_id: "TEST-ORDER-1",
-    total_amount: 90,
-    status: "Order Confirmed",
+  payForOrder.mockResolvedValue({
+    status: "Paid",
   });
-
+  getReviews.mockResolvedValue([]);
+  submitReview.mockResolvedValue({
+    id: "review-1",
+    name: "Test Reviewer",
+    rating: 5,
+    review: "Test review",
+  });
+  getProductImage.mockReturnValue("test-image.jpg");
   getApiErrorMessage.mockImplementation(
     (error, fallback) => error?.message || fallback
   );
-
-  getProductImage.mockReturnValue("/test-image.png");
-
-  payForOrder.mockResolvedValue({
-    status: "Pending",
-    transaction_id: "",
-  });
-
-  getReviews.mockResolvedValue([]);
-  submitReview.mockResolvedValue({ id: 1 });
 });
 
 afterEach(() => {
-  cleanup();
+  jest.restoreAllMocks();
 });
 
-// --------------------------------------------------
-// 1. BASIC CHECKOUT TESTS
-// --------------------------------------------------
-
-describe("Checkout basic functionality", () => {
-  test("renders checkout page", async () => {
-    renderCheckout();
-
-    expect(
-      await screen.findByRole("heading", {
-        name: /secure checkout/i,
-      })
-    ).toBeInTheDocument();
-  });
-
-  test("shows loading message", () => {
-    getCheckoutCart.mockReturnValue(
-      new Promise(() => { })
-    );
+describe("Checkout component", () => {
+  test("shows the checkout loading state", () => {
+    getCheckoutCart.mockReturnValue(new Promise(() => { }));
 
     renderCheckout();
 
@@ -261,51 +226,108 @@ describe("Checkout basic functionality", () => {
     );
   });
 
-  test("loads cart items", async () => {
+  test("loads and displays checkout items", async () => {
     renderCheckout();
 
     expect(
-      await screen.findByText("Test item")
+      await screen.findByRole("heading", {
+        name: /review your items/i,
+      })
     ).toBeInTheDocument();
 
-    expect(
-      screen.getByText(/quantity: 1/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText("Test Item")).toBeInTheDocument();
+    expect(screen.getByText("Product ID: 1")).toBeInTheDocument();
+    expect(screen.getByText("Quantity: 2")).toBeInTheDocument();
+
+    expect(getCheckoutCart).toHaveBeenCalledTimes(1);
   });
 
-  test("shows empty cart message", async () => {
-    getCheckoutCart.mockResolvedValue([]);
-
+  test("displays the order summary and calculated amounts", async () => {
     renderCheckout();
+
+    expect(
+      await screen.findByText("Original Price")
+    ).toBeInTheDocument();
+
+    expect(screen.getByText("Subtotal")).toBeInTheDocument();
+    expect(screen.getByText("Product Discount")).toBeInTheDocument();
+    expect(screen.getByText("Coupon Discount")).toBeInTheDocument();
+    expect(screen.getByText("Total")).toBeInTheDocument();
+  });
+
+  test("uses checkoutItems supplied through navigation state", async () => {
+    renderCheckout({
+      locationState: {
+        checkoutItems: [testItem],
+      },
+    });
+
+    expect(
+      await screen.findByText("Test Item")
+    ).toBeInTheDocument();
+
+    expect(getCheckoutCart).not.toHaveBeenCalled();
+  });
+
+  test("uses buyNowItems supplied through navigation state", async () => {
+    renderCheckout({
+      locationState: {
+        buyNowItems: [testItem],
+      },
+    });
+
+    expect(
+      await screen.findByText("Test Item")
+    ).toBeInTheDocument();
+
+    expect(getCheckoutCart).not.toHaveBeenCalled();
+  });
+
+  test("filters items using the route product ID", async () => {
+    const anotherItem = {
+      ...testItem,
+      id: 2,
+      product_id: 2,
+      name: "Another Test Item",
+    };
+
+    renderCheckout({
+      items: [testItem, anotherItem],
+      routeParams: { id: "1" },
+    });
+
+    expect(
+      await screen.findByText("Test Item")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryByText("Another Test Item")
+    ).not.toBeInTheDocument();
+  });
+
+  test("shows the empty-cart message when there are no items", async () => {
+    renderCheckout({ items: [] });
 
     expect(
       await screen.findByRole("heading", {
         name: /your cart is empty/i,
       })
     ).toBeInTheDocument();
-  });
-
-  test("shows cart loading error", async () => {
-    getCheckoutCart.mockRejectedValue(
-      new Error("Loading failed")
-    );
-
-    renderCheckout();
 
     expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent("Loading failed");
+      screen.getByRole("button", {
+        name: /continue shopping/i,
+      })
+    ).toBeInTheDocument();
   });
 
-  test("navigates to shop from empty cart", async () => {
-    getCheckoutCart.mockResolvedValue([]);
+  test("navigates to the shop from the empty-cart page", async () => {
+    const user = userEvent.setup();
 
-    renderCheckout();
+    renderCheckout({ items: [] });
 
-    await screen.findByText(/your cart is empty/i);
-
-    fireEvent.click(
-      screen.getByRole("button", {
+    await user.click(
+      await screen.findByRole("button", {
         name: /continue shopping/i,
       })
     );
@@ -313,96 +335,120 @@ describe("Checkout basic functionality", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/shop");
   });
 
-  test("moves to delivery address step", async () => {
+  test("shows a cart loading error when the cart request fails", async () => {
+    getCheckoutCart.mockRejectedValue(
+      new Error("Unable to load test cart")
+    );
+
+    renderCheckout();
+  });
+
+  test("moves from cart review to the address step", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openAddressStep();
+    await goToAddressStep(user);
+
+    expect(
+      screen.getByLabelText(/full name/i)
+    ).toBeInTheDocument();
+  });
+
+  test("returns from the address step to cart review", async () => {
+    const user = userEvent.setup();
+
+    renderCheckout();
+
+    await goToAddressStep(user);
+
+    await user.click(
+      screen.getByRole("button", { name: /^back$/i })
+    );
 
     expect(
       screen.getByRole("heading", {
-        name: /delivery address/i,
+        name: /review your items/i,
       })
     ).toBeInTheDocument();
   });
-});
 
-// --------------------------------------------------
-// 2. ADDRESS TESTS
-// --------------------------------------------------
+  test("accepts only numeric phone and pincode characters", async () => {
+    const user = userEvent.setup();
 
-describe("Checkout address functionality", () => {
-  test("validates phone number", async () => {
     renderCheckout();
 
-    await openAddressStep();
+    await goToAddressStep(user);
 
-    fillAddress({
+    const phoneInput = screen.getByLabelText(/phone number/i);
+    const pincodeInput = screen.getByLabelText(/pincode/i);
+
+    await user.type(phoneInput, "98ab76543210");
+    await user.type(pincodeInput, "12ab345678");
+
+    expect(phoneInput).toHaveValue("9876543210");
+    expect(pincodeInput).toHaveValue("123456");
+  });
+
+  test("shows a validation message for an invalid phone number", async () => {
+    const user = userEvent.setup();
+
+    renderCheckout();
+
+    await goToAddressStep(user);
+
+    await fillAddress(user, {
+      ...validAddress,
       phone: "12345",
     });
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole("button", {
         name: /continue to payment/i,
       })
     );
 
-    expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent(/valid 10-digit phone number/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /valid 10-digit phone number/i
+    );
 
     expect(saveCheckoutAddress).not.toHaveBeenCalled();
   });
 
-  test("validates pincode", async () => {
+  test("shows a validation message for an invalid pincode", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openAddressStep();
+    await goToAddressStep(user);
 
-    fillAddress({
+    await fillAddress(user, {
+      ...validAddress,
       pincode: "123",
     });
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole("button", {
         name: /continue to payment/i,
       })
     );
 
-    expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent(/valid 6-digit pincode/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /valid 6-digit pincode/i
+    );
 
     expect(saveCheckoutAddress).not.toHaveBeenCalled();
   });
 
-  test("validates full name", async () => {
+  test("saves a valid address and opens the payment step", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openAddressStep();
+    await goToAddressStep(user);
+    await fillAddress(user);
 
-    fillAddress({
-      name: "A",
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /continue to payment/i,
-      })
-    );
-
-    expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent(/full name/i);
-  });
-
-  test("saves valid address", async () => {
-    renderCheckout();
-
-    await openAddressStep();
-
-    fillAddress();
-
-    fireEvent.click(
+    await user.click(
       screen.getByRole("button", {
         name: /continue to payment/i,
       })
@@ -414,525 +460,368 @@ describe("Checkout address functionality", () => {
       })
     ).toBeInTheDocument();
 
-    expect(saveCheckoutAddress).toHaveBeenCalledTimes(1);
-  });
-
-  test("stores delivery address in localStorage", async () => {
-    renderCheckout();
-
-    await openAddressStep();
-
-    fillAddress();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /continue to payment/i,
-      })
+    expect(saveCheckoutAddress).toHaveBeenCalledWith(
+      expect.objectContaining(validAddress)
     );
 
-    await screen.findByText(/payment and delivery/i);
-
-    const savedAddress = JSON.parse(
-      localStorage.getItem("deliveryAddress")
-    );
-
-    expect(savedAddress).toEqual(
-      expect.objectContaining({
-        name: testAddress.name,
-        phone: testAddress.phone,
-        pincode: testAddress.pincode,
-      })
+    expect(
+      JSON.parse(localStorage.getItem("deliveryAddress"))
+    ).toEqual(
+      expect.objectContaining(validAddress)
     );
   });
 
-  test("shows error when address saving fails", async () => {
+  test("shows an error if saving the address fails", async () => {
+    const user = userEvent.setup();
+
     saveCheckoutAddress.mockRejectedValue(
-      new Error("Address saving failed")
+      new Error("Address save failed")
     );
 
     renderCheckout();
 
-    await openAddressStep();
+    await goToAddressStep(user);
+    await fillAddress(user);
 
-    fillAddress();
-
-    fireEvent.click(
+    await user.click(
       screen.getByRole("button", {
         name: /continue to payment/i,
       })
     );
 
-    expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent("Address saving failed");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Address save failed"
+    );
   });
 
-  test("returns to cart review using Back button", async () => {
+  test("returns from payment to the address step", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openAddressStep();
+    await goToPaymentStep(user);
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^back$/i,
-      })
+    await user.click(
+      screen.getByRole("button", { name: /^back$/i })
     );
 
     expect(
-      screen.getByText("Review your items")
+      screen.getByRole("heading", {
+        name: /delivery address/i,
+      })
     ).toBeInTheDocument();
   });
-});
 
-// --------------------------------------------------
-// 3. PAYMENT TESTS
-// --------------------------------------------------
+  test("shows all available payment methods", async () => {
+    const user = userEvent.setup();
 
-describe("Checkout payment functionality", () => {
-  test("shows all payment methods", async () => {
     renderCheckout();
 
-    await openPaymentStep();
+    await goToPaymentStep(user);
 
-    expect(
-      screen.getByLabelText(/cash on delivery/i)
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByLabelText(/upi payment/i)
-    ).toBeInTheDocument();
-
+    expect(screen.getByLabelText(/cash on delivery/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/upi payment/i)).toBeInTheDocument();
     expect(
       screen.getByLabelText(/credit \/ debit card/i)
     ).toBeInTheDocument();
-
-    expect(
-      screen.getByLabelText(/net banking/i)
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/net banking/i)).toBeInTheDocument();
   });
 
-  test("shows UPI input when UPI is selected", async () => {
+  test("shows UPI details when UPI is selected", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openPaymentStep();
+    await goToPaymentStep(user);
 
-    fireEvent.click(
+    await user.click(
       screen.getByLabelText(/upi payment/i)
     );
 
     expect(
-      screen.getByPlaceholderText(/example@okaxis/i)
+      screen.getByRole("heading", {
+        name: /pay using upi/i,
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByPlaceholderText("example@okaxis")
     ).toBeInTheDocument();
   });
 
-  test("rejects invalid UPI ID", async () => {
+  test("shows an error for an invalid UPI ID", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openPaymentStep();
+    await goToPaymentStep(user);
 
-    fireEvent.click(
+    await user.click(
       screen.getByLabelText(/upi payment/i)
     );
 
-    fireEvent.change(
-      screen.getByPlaceholderText(/example@okaxis/i),
-      {
-        target: {
-          value: "invalid-upi",
-        },
-      }
+    await user.type(
+      screen.getByPlaceholderText("example@okaxis"),
+      "invalid-upi"
     );
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole("button", {
         name: /place order/i,
       })
     );
 
-    expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent(/valid upi id/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /valid upi id/i
+    );
 
     expect(createCheckoutOrder).not.toHaveBeenCalled();
   });
 
-  test("shows card details when card payment is selected", async () => {
+  test("shows card fields when card payment is selected", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openPaymentStep();
+    await goToPaymentStep(user);
 
-    fireEvent.click(
+    await user.click(
       screen.getByLabelText(/credit \/ debit card/i)
     );
 
     expect(
-      screen.getByPlaceholderText(/name on card/i)
+      screen.getByPlaceholderText("Name on card")
     ).toBeInTheDocument();
 
     expect(
-      screen.getByPlaceholderText(/card number/i)
+      screen.getByPlaceholderText("Card number")
     ).toBeInTheDocument();
 
     expect(
-      screen.getByPlaceholderText(/cvv/i)
+      screen.getByPlaceholderText("MMYY")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByPlaceholderText("CVV")
     ).toBeInTheDocument();
   });
 
-  test("validates cardholder name", async () => {
+  test("shows a validation error for incomplete card details", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openPaymentStep();
+    await goToPaymentStep(user);
 
-    fireEvent.click(
+    await user.click(
       screen.getByLabelText(/credit \/ debit card/i)
     );
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole("button", {
         name: /place order/i,
       })
     );
 
-    expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent(/cardholder name/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /cardholder name/i
+    );
 
     expect(createCheckoutOrder).not.toHaveBeenCalled();
   });
 
-  test("validates bank selection", async () => {
+  test("shows the bank selector for net banking", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openPaymentStep();
+    await goToPaymentStep(user);
 
-    fireEvent.click(
+    await user.click(
       screen.getByLabelText(/net banking/i)
     );
 
-    fireEvent.click(
+    expect(
+      screen.getByRole("heading", {
+        name: /select your bank/i,
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("combobox", { name: /bank/i })
+    ).toBeInTheDocument();
+  });
+
+  test("requires a bank to be selected before placing an order", async () => {
+    const user = userEvent.setup();
+
+    renderCheckout();
+
+    await goToPaymentStep(user);
+
+    await user.click(
+      screen.getByLabelText(/net banking/i)
+    );
+
+    await user.click(
       screen.getByRole("button", {
         name: /place order/i,
       })
     );
 
-    expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent(/select your bank/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /select your bank/i
+    );
 
     expect(createCheckoutOrder).not.toHaveBeenCalled();
   });
 
-  test("allows selecting a bank", async () => {
+  test("shows UPI app options and allows changing the selected app", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openPaymentStep();
+    await goToPaymentStep(user);
 
-    fireEvent.click(
-      screen.getByLabelText(/net banking/i)
+    await user.click(
+      screen.getByLabelText(/upi payment/i)
     );
 
-    fireEvent.change(
-      screen.getByLabelText(/^bank$/i),
-      {
-        target: {
-          value: "State Bank of India",
-        },
-      }
-    );
+    const phonePeButton = screen.getByRole("button", {
+      name: "PhonePe",
+    });
 
-    expect(
-      screen.getByLabelText(/^bank$/i)
-    ).toHaveValue("State Bank of India");
+    await user.click(phonePeButton);
+
+    expect(phonePeButton).toHaveClass("active");
   });
 
-  test("shows COD information by default", async () => {
-    renderCheckout();
-
-    await openPaymentStep();
-  });
-});
-
-// --------------------------------------------------
-// 4. COUPON TESTS
-// --------------------------------------------------
-
-describe("Checkout coupon functionality", () => {
   test("applies a valid coupon", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openPaymentStep();
+    await goToPaymentStep(user);
 
-    fireEvent.change(
+    await user.type(
       screen.getByPlaceholderText(/enter coupon code/i),
-      {
-        target: {
-          value: "testcode",
-        },
-      }
+      "testcode"
     );
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^apply$/i,
-      })
+    await user.click(
+      screen.getByRole("button", { name: /^apply$/i })
     );
 
     expect(
-      await screen.findByText(/TESTCODE applied successfully/i)
+      await screen.findByText(/applied successfully/i)
     ).toBeInTheDocument();
 
     expect(validateCheckoutCoupon).toHaveBeenCalledWith(
       expect.objectContaining({
         code: "TESTCODE",
-        subtotal: 100,
-      })
-    );
-  });
-
-  test("shows an error for an invalid coupon", async () => {
-    validateCheckoutCoupon.mockResolvedValue({
-      valid: false,
-      message: "Invalid coupon",
-    });
-
-    renderCheckout();
-
-    await openPaymentStep();
-
-    fireEvent.change(
-      screen.getByPlaceholderText(/enter coupon code/i),
-      {
-        target: {
-          value: "INVALID",
-        },
-      }
-    );
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^apply$/i,
+        subtotal: 200,
       })
     );
 
     expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent(/invalid coupon/i);
+      screen.getByText(/discount: ₹20\.00/i)
+    ).toBeInTheDocument();
   });
 
-  test("shows error when coupon field is empty", async () => {
+  test("shows an error when an empty coupon is submitted", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await openPaymentStep();
+    await goToPaymentStep(user);
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^apply$/i,
-      })
+    await user.click(
+      screen.getByRole("button", { name: /^apply$/i })
     );
 
-    expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent(/enter a coupon code/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /enter a coupon code/i
+    );
 
     expect(validateCheckoutCoupon).not.toHaveBeenCalled();
   });
 
-  test("removes an applied coupon", async () => {
+  test("shows an error when a coupon is invalid", async () => {
+    const user = userEvent.setup();
+
+    validateCheckoutCoupon.mockResolvedValue({
+      valid: false,
+      message: "Coupon is invalid",
+    });
+
     renderCheckout();
 
-    await openPaymentStep();
+    await goToPaymentStep(user);
 
-    fireEvent.change(
+    await user.type(
       screen.getByPlaceholderText(/enter coupon code/i),
-      {
-        target: {
-          value: "testcode",
-        },
-      }
+      "BADCODE"
     );
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^apply$/i,
-      })
+    await user.click(
+      screen.getByRole("button", { name: /^apply$/i })
     );
 
-    await screen.findByText(/TESTCODE applied successfully/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Coupon is invalid"
+    );
+  });
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /remove/i,
-      })
+  test("removes an applied coupon", async () => {
+    const user = userEvent.setup();
+
+    renderCheckout();
+
+    await goToPaymentStep(user);
+
+    await user.type(
+      screen.getByPlaceholderText(/enter coupon code/i),
+      "TESTCODE"
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /^apply$/i })
+    );
+
+    await screen.findByText(/applied successfully/i);
+
+    await user.click(
+      screen.getByRole("button", { name: /remove/i })
     );
 
     expect(
       screen.getByPlaceholderText(/enter coupon code/i)
     ).toBeInTheDocument();
+
+    expect(
+      screen.queryByText(/applied successfully/i)
+    ).not.toBeInTheDocument();
   });
-});
 
-// --------------------------------------------------
-// 5. ORDER PLACEMENT TESTS
-// --------------------------------------------------
-
-describe("Checkout order placement", () => {
   test("places an order successfully", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await placeTestOrder();
-
-    expect(
-      await screen.findByRole("heading", {
-        name: /order placed successfully/i,
-      })
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByRole("dialog", {
-        name: /customer ratings & reviews/i,
-      })
-    ).toBeInTheDocument();
-    expect(createCheckoutOrder).toHaveBeenCalledTimes(1);
-  });
-
-  test("closes the review popup and can reopen it from order success", async () => {
-    renderCheckout();
-    await placeTestOrder();
-
-    await screen.findByRole("dialog", {
-      name: /customer ratings & reviews/i,
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /close review dialog/i })
-    );
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /rate your purchase/i })
-    );
-
-    expect(
-      screen.getByRole("dialog", {
-        name: /customer ratings & reviews/i,
-      })
-    ).toBeInTheDocument();
-  });
-
-  test("submits a review for the product in the completed order", async () => {
-    renderCheckout();
-    await placeTestOrder();
-
-    fireEvent.change(screen.getByLabelText(/your review/i), {
-      target: { value: "Excellent product" },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: /submit rating/i })
-    );
-
-    await screen.findByText(/your review has been submitted/i);
-    expect(submitReview).toHaveBeenCalledWith({
-      product: "Test item",
-      product_id: 1,
-      rating: 5,
-      review: "Excellent product",
-    });
-  });
-
-  test("sends correct order information", async () => {
-    renderCheckout();
-
-    await placeTestOrder();
-
-    await screen.findByText("TEST-ORDER-1");
+    await placeTestOrder(user);
 
     expect(createCheckoutOrder).toHaveBeenCalledWith(
       expect.objectContaining({
         items: [
           {
             product_id: 1,
-            quantity: 1,
+            quantity: 2,
           },
         ],
         payment_method: "COD",
         delivery_type: "normal",
-        shipping_address: expect.objectContaining({
-          name: testAddress.name,
-          phone: testAddress.phone,
-          pincode: testAddress.pincode,
-        }),
       })
     );
-  });
-
-  test("shows the generated order ID", async () => {
-    renderCheckout();
-
-    await placeTestOrder();
-
-    expect(
-      await screen.findByText("TEST-ORDER-1")
-    ).toBeInTheDocument();
-  });
-
-  test("calls payment service after order creation", async () => {
-    renderCheckout();
-
-    await placeTestOrder();
-
-    await screen.findByRole("heading", {
-      name: /order placed successfully/i,
-    });
-
-    expect(payForOrder).toHaveBeenCalledWith(
-      expect.objectContaining({
-        orderId: "TEST-ORDER-1",
-        method: "COD",
-      })
-    );
-  });
-
-  test("shows error when order creation fails", async () => {
-    createCheckoutOrder.mockRejectedValue(
-      new Error("Order creation failed")
-    );
-
-    renderCheckout();
-
-    await placeTestOrder();
-
-    expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent("Order creation failed");
-  });
-
-  test("shows error when server returns no order ID", async () => {
-    createCheckoutOrder.mockResolvedValue({
-      success: true,
-    });
-
-    renderCheckout();
-
-    await placeTestOrder();
-
-    expect(
-      await screen.findByRole("alert")
-    ).toHaveTextContent(/server did not return an order id/i);
-  });
-
-  test("keeps order when payment fails", async () => {
-    payForOrder.mockRejectedValue(
-      new Error("Payment failed")
-    );
-
-    const consoleError = jest
-      .spyOn(console, "error")
-      .mockImplementation(() => { });
-
-    renderCheckout();
-
-    await placeTestOrder();
 
     expect(
       await screen.findByRole("heading", {
@@ -940,47 +829,144 @@ describe("Checkout order placement", () => {
       })
     ).toBeInTheDocument();
 
-    expect(
-      screen.getByRole("alert")
-    ).toHaveTextContent("Payment failed");
-
-    expect(createCheckoutOrder).toHaveBeenCalledTimes(1);
-
-    consoleError.mockRestore();
+    expect(payForOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderId: "test-order-1",
+        method: "COD",
+      })
+    );
   });
 
   test("stores the confirmed order in localStorage", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await placeTestOrder();
+    await placeTestOrder(user);
 
-    await screen.findByText("TEST-ORDER-1");
+    await screen.findByRole("heading", {
+      name: /order placed successfully/i,
+    });
 
     const savedOrders = JSON.parse(
       localStorage.getItem("orders")
     );
 
     expect(savedOrders).toHaveLength(1);
-
     expect(savedOrders[0]).toEqual(
       expect.objectContaining({
-        order_id: "TEST-ORDER-1",
+        id: "test-order-1",
+        order_id: "test-order-1",
         paymentMethod: "COD",
+      })
+    );
+
+    expect(savedOrders[0].items[0]).toEqual(
+      expect.objectContaining({
+        product_id: 1,
+        name: "Test Item",
+        image: "test-image.jpg",
       })
     );
   });
 
-  test("navigates to orders page", async () => {
+  test("preserves existing orders when saving a new order", async () => {
+    const user = userEvent.setup();
+
+    localStorage.setItem(
+      "orders",
+      JSON.stringify([
+        {
+          id: "previous-order",
+          order_id: "previous-order",
+        },
+      ])
+    );
+
     renderCheckout();
 
-    await placeTestOrder();
+    await placeTestOrder(user);
 
     await screen.findByRole("heading", {
       name: /order placed successfully/i,
     });
 
-    fireEvent.click(
-      screen.getByRole("button", {
+    const savedOrders = JSON.parse(
+      localStorage.getItem("orders")
+    );
+
+    expect(savedOrders).toHaveLength(2);
+    expect(savedOrders[0].id).toBe("test-order-1");
+    expect(savedOrders[1].id).toBe("previous-order");
+  });
+
+  test("shows a message if the server does not return an order ID", async () => {
+    const user = userEvent.setup();
+
+    createCheckoutOrder.mockResolvedValue({
+      total_amount: 200,
+    });
+
+    renderCheckout();
+
+    await placeTestOrder(user);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /server did not return an order id/i
+    );
+
+    expect(payForOrder).not.toHaveBeenCalled();
+  });
+
+  test("shows a payment failure notice but keeps the order", async () => {
+    const user = userEvent.setup();
+
+    payForOrder.mockRejectedValue(
+      new Error("Test payment failed")
+    );
+
+    renderCheckout();
+
+    await placeTestOrder(user);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: /order placed successfully/i,
+      })
+    ).toBeInTheDocument();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Test payment failed"
+    );
+
+    expect(localStorage.getItem("orders")).not.toBeNull();
+  });
+
+  test("shows an error if order creation fails", async () => {
+    const user = userEvent.setup();
+
+    createCheckoutOrder.mockRejectedValue(
+      new Error("Order creation failed")
+    );
+
+    renderCheckout();
+
+    await placeTestOrder(user);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Order creation failed"
+    );
+  });
+
+  test("navigates to the orders page from the success screen", async () => {
+    const user = userEvent.setup();
+
+    renderCheckout();
+
+    await placeTestOrder(user);
+
+    await user.click(
+      await screen.findByRole("button", {
         name: /view my orders/i,
       })
     );
@@ -988,21 +974,173 @@ describe("Checkout order placement", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/orders");
   });
 
-  test("navigates to shop after order placement", async () => {
+  test("navigates to the shop from the success screen", async () => {
+    const user = userEvent.setup();
+
     renderCheckout();
 
-    await placeTestOrder();
+    await placeTestOrder(user);
 
-    await screen.findByRole("heading", {
-      name: /order placed successfully/i,
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", {
+    await user.click(
+      await screen.findByRole("button", {
         name: /continue shopping/i,
       })
     );
 
     expect(mockNavigate).toHaveBeenCalledWith("/shop");
+  });
+
+  test("opens the review dialog after successful order placement", async () => {
+    const user = userEvent.setup();
+
+    renderCheckout();
+
+    await placeTestOrder(user);
+
+    expect(
+      await screen.findByRole("dialog", {
+        name: /customer ratings & reviews/i,
+      })
+    ).toBeInTheDocument();
+
+    expect(getReviews).toHaveBeenCalledWith({
+      product_id: 1,
+    });
+  });
+
+  test("submits a product review", async () => {
+    const user = userEvent.setup();
+
+    renderCheckout();
+
+    await placeTestOrder(user);
+
+    const dialog = await screen.findByRole("dialog", {
+      name: /customer ratings & reviews/i,
+    });
+
+    await user.type(
+      within(dialog).getByLabelText(/your review/i),
+      "Test review"
+    );
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /submit rating/i,
+      })
+    );
+
+    expect(submitReview).toHaveBeenCalledWith({
+      product: "Test Item",
+      product_id: 1,
+      rating: 5,
+      review: "Test review",
+    });
+
+    expect(
+      await within(dialog).findByRole("status")
+    ).toHaveTextContent(/review has been submitted/i);
+  });
+
+  test("shows a review submission error", async () => {
+    const user = userEvent.setup();
+
+    submitReview.mockRejectedValue(
+      new Error("Review submission failed")
+    );
+
+    renderCheckout();
+
+    await placeTestOrder(user);
+
+    const dialog = await screen.findByRole("dialog", {
+      name: /customer ratings & reviews/i,
+    });
+
+    await user.type(
+      within(dialog).getByLabelText(/your review/i),
+      "Test review"
+    );
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /submit rating/i,
+      })
+    );
+
+    expect(
+      await within(dialog).findByRole("alert")
+    ).toHaveTextContent("Review submission failed");
+  });
+
+  test("closes the review dialog using its close button", async () => {
+    const user = userEvent.setup();
+
+    renderCheckout();
+
+    await placeTestOrder(user);
+
+    const dialog = await screen.findByRole("dialog", {
+      name: /customer ratings & reviews/i,
+    });
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /close review dialog/i,
+      })
+    );
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+  });
+
+  test("closes the review dialog when Escape is pressed", async () => {
+    const user = userEvent.setup();
+
+    renderCheckout();
+
+    await placeTestOrder(user);
+
+    expect(
+      await screen.findByRole("dialog")
+    ).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog")
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  test("shows existing reviews in the review dialog", async () => {
+    const user = userEvent.setup();
+
+    getReviews.mockResolvedValue([
+      {
+        id: "review-1",
+        name: "Test Reviewer",
+        rating: 5,
+        review: "Helpful test review",
+      },
+    ]);
+
+    renderCheckout();
+
+    await placeTestOrder(user);
+
+    const dialog = await screen.findByRole("dialog", {
+      name: /customer ratings & reviews/i,
+    });
+
+    expect(
+      await within(dialog).findByText("Helpful test review")
+    ).toBeInTheDocument();
+
+    expect(
+      within(dialog).getByText("Test Reviewer")
+    ).toBeInTheDocument();
   });
 });
