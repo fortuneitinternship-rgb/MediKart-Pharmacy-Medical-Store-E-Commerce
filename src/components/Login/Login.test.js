@@ -1,46 +1,30 @@
 
 import React from "react";
-
-import {
-    render,
-    screen,
-    fireEvent,
-    waitFor,
-    cleanup,
-} from "@testing-library/react";
-
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { MemoryRouter } from "react-router-dom";
 
 import Login from "./Login";
 
 import {
-    getCurrentUser,
     loginUser,
+    getCurrentUser,
     logoutUser,
 } from "../../api/loginApi";
 
-// MOCK LOGIN API
 jest.mock("../../api/loginApi", () => ({
-    getCurrentUser: jest.fn(),
     loginUser: jest.fn(),
+    getCurrentUser: jest.fn(),
     logoutUser: jest.fn(),
 }));
 
-// MOCK NAVIGATION
-const mockNavigate = jest.fn();
+const mockUser = {
+    id: 999,
+    name: "Demo User",
+    username: "demo_user",
+    email: "demo@example.test",
+};
 
-jest.mock("react-router-dom", () => ({
-    ...jest.requireActual("react-router-dom"),
-    useNavigate: () => mockNavigate,
-}));
-
-// MOCK ALERT
-beforeAll(() => {
-    jest.spyOn(window, "alert").mockImplementation(() => { });
-});
-
-// RENDER COMPONENT
 const renderLogin = (props = {}) => {
     return render(
         <MemoryRouter>
@@ -49,34 +33,31 @@ const renderLogin = (props = {}) => {
     );
 };
 
-describe("Login Component", () => {
+describe("MediKart Login Component", () => {
     beforeEach(() => {
         jest.clearAllMocks();
-
         localStorage.clear();
 
         loginUser.mockResolvedValue({
-            access_token: "mock-access-token",
+            access_token: "dummy-token",
         });
 
-        getCurrentUser.mockResolvedValue({
-            username: "testuser",
-            email: "test@example.com",
+        getCurrentUser.mockResolvedValue(mockUser);
+
+        logoutUser.mockImplementation(() => {
+            localStorage.removeItem("access_token");
         });
 
-        logoutUser.mockImplementation(() => { });
+        jest.spyOn(window, "alert").mockImplementation(() => { });
     });
 
     afterEach(() => {
         cleanup();
+        jest.restoreAllMocks();
+        localStorage.clear();
     });
 
-    afterAll(() => {
-        window.alert.mockRestore();
-    });
-
-    // 1. RENDER LOGIN
-    test("renders login component", () => {
+    test("renders Login component", () => {
         renderLogin();
 
         expect(
@@ -84,16 +65,14 @@ describe("Login Component", () => {
         ).toBeInTheDocument();
     });
 
-    // 2. DISPLAY LOGO
-    test("displays MEDIKART logo", () => {
+    test("displays MediKart logo", () => {
         renderLogin();
 
         expect(screen.getByText("MEDI")).toBeInTheDocument();
         expect(screen.getByText("KART")).toBeInTheDocument();
     });
 
-    // 3. DISPLAY EMAIL INPUT
-    test("displays email input field", () => {
+    test("displays email and password fields", () => {
         renderLogin();
 
         expect(
@@ -101,125 +80,67 @@ describe("Login Component", () => {
                 name: /email or username/i,
             })
         ).toBeInTheDocument();
+
+        expect(screen.getByLabelText("Password")).toBeInTheDocument();
     });
 
-    // 4. DISPLAY PASSWORD INPUT
-    test("displays password input field", () => {
+    test("accepts email input", () => {
         renderLogin();
 
-        expect(
-            screen.getByLabelText("Password")
-        ).toHaveAttribute("type", "password");
-    });
-
-    // 5. DISPLAY LOGIN BUTTON
-    test("displays login button", () => {
-        renderLogin();
-
-        expect(
-            screen.getByRole("button", { name: "Login" })
-        ).toBeInTheDocument();
-    });
-
-    // 6. DISPLAY REMEMBER ME
-    test("displays remember me checkbox", () => {
-        renderLogin();
-
-        expect(
-            screen.getByRole("checkbox", {
-                name: /remember me/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    // 7. DISPLAY FORGOT PASSWORD
-    test("displays forgot password button", () => {
-        renderLogin();
-
-        expect(
-            screen.getByRole("button", {
-                name: /forgot password/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    // 8. DISPLAY REGISTER OPTION
-    test("displays create account button", () => {
-        renderLogin();
-
-        expect(
-            screen.getByRole("button", {
-                name: /create account/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    // 9. ENTER EMAIL
-    test("allows entering email", () => {
-        renderLogin();
-
-        const emailInput = screen.getByRole("textbox", {
+        const email = screen.getByRole("textbox", {
             name: /email or username/i,
         });
 
-        fireEvent.change(emailInput, {
-            target: { value: "test@example.com" },
+        fireEvent.change(email, {
+            target: { value: "demo@example.test" },
         });
 
-        expect(emailInput).toHaveValue("test@example.com");
+        expect(email).toHaveValue("demo@example.test");
     });
 
-    // 10. ENTER PASSWORD
-    test("allows entering password", () => {
+    test("accepts password input", () => {
         renderLogin();
 
-        const passwordInput = screen.getByLabelText("Password");
+        const password = screen.getByLabelText("Password");
 
-        fireEvent.change(passwordInput, {
-            target: { value: "testpassword" },
+        fireEvent.change(password, {
+            target: { value: "dummy-password" },
         });
 
-        expect(passwordInput).toHaveValue("testpassword");
+        expect(password).toHaveValue("dummy-password");
     });
 
-    // 11. SHOW PASSWORD
     test("shows password when eye button is clicked", () => {
         renderLogin();
 
-        const passwordInput = screen.getByLabelText("Password");
-
         fireEvent.click(
-            screen.getByRole("button", {
-                name: /show password/i,
-            })
+            screen.getByRole("button", { name: /show password/i })
         );
 
-        expect(passwordInput).toHaveAttribute("type", "text");
+        expect(screen.getByLabelText("Password")).toHaveAttribute(
+            "type",
+            "text"
+        );
     });
 
-    // 12. HIDE PASSWORD
-    test("hides password when hide button is clicked", () => {
+    test("hides password when eye button is clicked again", () => {
         renderLogin();
 
-        const passwordInput = screen.getByLabelText("Password");
-
         fireEvent.click(
-            screen.getByRole("button", {
-                name: /show password/i,
-            })
+            screen.getByRole("button", { name: /show password/i })
         );
 
         fireEvent.click(
-            screen.getByRole("button", {
-                name: /hide password/i,
-            })
+            screen.getByRole("button", { name: /hide password/i })
         );
 
-        expect(passwordInput).toHaveAttribute("type", "password");
+        expect(screen.getByLabelText("Password")).toHaveAttribute(
+            "type",
+            "password"
+        );
     });
 
-    // 13. REMEMBER ME
-    test("allows selecting remember me", () => {
+    test("allows Remember me selection", () => {
         renderLogin();
 
         const checkbox = screen.getByRole("checkbox", {
@@ -231,12 +152,11 @@ describe("Login Component", () => {
         expect(checkbox).toBeChecked();
     });
 
-    // 14. EMPTY FORM VALIDATION
     test("shows alert when email and password are empty", () => {
         renderLogin();
 
         fireEvent.click(
-            screen.getByRole("button", { name: "Login" })
+            screen.getByRole("button", { name: /^login$/i })
         );
 
         expect(window.alert).toHaveBeenCalledWith(
@@ -246,40 +166,50 @@ describe("Login Component", () => {
         expect(loginUser).not.toHaveBeenCalled();
     });
 
-    // 15. LOGIN WITH EMAIL
-    test("calls login API with entered credentials", async () => {
-        renderLogin();
+    test("successfully logs in with dummy credentials", async () => {
+        const onClose = jest.fn();
+
+        renderLogin({ onClose });
 
         fireEvent.change(
             screen.getByRole("textbox", {
                 name: /email or username/i,
             }),
             {
-                target: { value: "TEST@EXAMPLE.COM" },
+                target: { value: "DEMO@EXAMPLE.TEST" },
             }
         );
 
-        fireEvent.change(
-            screen.getByLabelText("Password"),
-            {
-                target: { value: "testpassword" },
-            }
-        );
+        fireEvent.change(screen.getByLabelText("Password"), {
+            target: { value: "dummy-password" },
+        });
 
         fireEvent.click(
-            screen.getByRole("button", { name: "Login" })
+            screen.getByRole("button", { name: /^login$/i })
         );
 
         await waitFor(() => {
             expect(loginUser).toHaveBeenCalledWith(
-                "test@example.com",
-                "testpassword"
+                "demo@example.test",
+                "dummy-password"
             );
+
+            expect(getCurrentUser).toHaveBeenCalled();
+            expect(onClose).toHaveBeenCalled();
         });
+
+        expect(localStorage.getItem("access_token")).toBe(
+            "dummy-token"
+        );
+
+        expect(localStorage.getItem("isLoggedIn")).toBe("true");
+
+        expect(JSON.parse(localStorage.getItem("user"))).toEqual(
+            mockUser
+        );
     });
 
-    // 16. FETCH CURRENT USER
-    test("fetches current user after successful login", async () => {
+    test("saves Remember me preference", async () => {
         renderLogin();
 
         fireEvent.change(
@@ -287,116 +217,20 @@ describe("Login Component", () => {
                 name: /email or username/i,
             }),
             {
-                target: { value: "test@example.com" },
+                target: { value: "demo@example.test" },
             }
         );
 
-        fireEvent.change(
-            screen.getByLabelText("Password"),
-            {
-                target: { value: "testpassword" },
-            }
-        );
-
-        fireEvent.click(
-            screen.getByRole("button", { name: "Login" })
-        );
-
-        await waitFor(() => {
-            expect(getCurrentUser).toHaveBeenCalledTimes(1);
+        fireEvent.change(screen.getByLabelText("Password"), {
+            target: { value: "dummy-password" },
         });
-    });
 
-    // 17. SAVE LOGIN TOKEN
-    test("stores access token after successful login", async () => {
-        renderLogin();
-
-        fireEvent.change(
-            screen.getByRole("textbox", {
-                name: /email or username/i,
-            }),
-            {
-                target: { value: "test@example.com" },
-            }
-        );
-
-        fireEvent.change(
-            screen.getByLabelText("Password"),
-            {
-                target: { value: "testpassword" },
-            }
+        fireEvent.click(
+            screen.getByRole("checkbox", { name: /remember me/i })
         );
 
         fireEvent.click(
-            screen.getByRole("button", { name: "Login" })
-        );
-
-        await waitFor(() => {
-            expect(localStorage.getItem("access_token")).toBe(
-                "mock-access-token"
-            );
-        });
-    });
-
-    // 18. SUCCESS MESSAGE
-    test("displays login successful alert", async () => {
-        renderLogin();
-
-        fireEvent.change(
-            screen.getByRole("textbox", {
-                name: /email or username/i,
-            }),
-            {
-                target: { value: "test@example.com" },
-            }
-        );
-
-        fireEvent.change(
-            screen.getByLabelText("Password"),
-            {
-                target: { value: "testpassword" },
-            }
-        );
-
-        fireEvent.click(
-            screen.getByRole("button", { name: "Login" })
-        );
-
-        await waitFor(() => {
-            expect(window.alert).toHaveBeenCalledWith(
-                "Login successful!"
-            );
-        });
-    });
-
-    // 19. REMEMBER ME STORAGE
-    test("stores remember me preference", async () => {
-        renderLogin();
-
-        fireEvent.click(
-            screen.getByRole("checkbox", {
-                name: /remember me/i,
-            })
-        );
-
-        fireEvent.change(
-            screen.getByRole("textbox", {
-                name: /email or username/i,
-            }),
-            {
-                target: { value: "test@example.com" },
-            }
-        );
-
-        fireEvent.change(
-            screen.getByLabelText("Password"),
-            {
-                target: { value: "testpassword" },
-            }
-        );
-
-        fireEvent.click(
-            screen.getByRole("button", { name: "Login" })
+            screen.getByRole("button", { name: /^login$/i })
         );
 
         await waitFor(() => {
@@ -404,10 +238,9 @@ describe("Login Component", () => {
         });
     });
 
-    // 20. LOGIN FAILURE
-    test("handles login API failure", async () => {
-        loginUser.mockRejectedValueOnce(
-            new Error("Invalid credentials")
+    test("handles login failure", async () => {
+        loginUser.mockRejectedValue(
+            new Error("Invalid login credentials")
         );
 
         renderLogin();
@@ -417,62 +250,28 @@ describe("Login Component", () => {
                 name: /email or username/i,
             }),
             {
-                target: { value: "test@example.com" },
+                target: { value: "demo@example.test" },
             }
         );
 
-        fireEvent.change(
-            screen.getByLabelText("Password"),
-            {
-                target: { value: "wrongpassword" },
-            }
-        );
+        fireEvent.change(screen.getByLabelText("Password"), {
+            target: { value: "wrong-password" },
+        });
 
         fireEvent.click(
-            screen.getByRole("button", { name: "Login" })
+            screen.getByRole("button", { name: /^login$/i })
         );
 
         await waitFor(() => {
             expect(logoutUser).toHaveBeenCalled();
 
             expect(window.alert).toHaveBeenCalledWith(
-                "Invalid credentials"
+                "Invalid login credentials"
             );
         });
     });
 
-    // 21. CLOSE LOGIN
-    test("calls onClose when close button is clicked", () => {
-        const onClose = jest.fn();
-
-        renderLogin({ onClose });
-
-        fireEvent.click(
-            screen.getByRole("button", {
-                name: /close login/i,
-            })
-        );
-
-        expect(onClose).toHaveBeenCalledTimes(1);
-    });
-
-    // 22. SWITCH TO REGISTER
-    test("calls register callback", () => {
-        const onSwitchToRegister = jest.fn();
-
-        renderLogin({ onSwitchToRegister });
-
-        fireEvent.click(
-            screen.getByRole("button", {
-                name: /create account/i,
-            })
-        );
-
-        expect(onSwitchToRegister).toHaveBeenCalledTimes(1);
-    });
-
-    // 23. SWITCH TO FORGOT PASSWORD
-    test("calls forgot password callback", () => {
+    test("opens Forgot Password", () => {
         const onSwitchToForgotPassword = jest.fn();
 
         renderLogin({ onSwitchToForgotPassword });
@@ -483,14 +282,13 @@ describe("Login Component", () => {
             })
         );
 
-        expect(
-            onSwitchToForgotPassword
-        ).toHaveBeenCalledTimes(1);
+        expect(onSwitchToForgotPassword).toHaveBeenCalled();
     });
 
-    // 24. NAVIGATE TO REGISTER
-    test("navigates to register when callback is unavailable", () => {
-        renderLogin();
+    test("opens Register component", () => {
+        const onSwitchToRegister = jest.fn();
+
+        renderLogin({ onSwitchToRegister });
 
         fireEvent.click(
             screen.getByRole("button", {
@@ -498,22 +296,89 @@ describe("Login Component", () => {
             })
         );
 
-        expect(mockNavigate).toHaveBeenCalledWith("/register");
+        expect(onSwitchToRegister).toHaveBeenCalled();
     });
 
-    // 25. NAVIGATE TO FORGOT PASSWORD
-    test("navigates to forgot password page", () => {
-        renderLogin();
+    test("closes login popup", () => {
+        const onClose = jest.fn();
+
+        renderLogin({ onClose });
 
         fireEvent.click(
-            screen.getByRole("button", {
-                name: /forgot password/i,
-            })
+            screen.getByRole("button", { name: /close login/i })
         );
 
-        expect(mockNavigate).toHaveBeenCalledWith(
-            "/forgot-password"
-        );
+        expect(onClose).toHaveBeenCalled();
     });
 
+    test("closes popup when clicking outside", () => {
+        const onClose = jest.fn();
+
+        const { container } = renderLogin({ onClose });
+
+        fireEvent.mouseDown(container.firstChild);
+
+        expect(onClose).toHaveBeenCalled();
+    });
+
+    test("does not close popup when clicking inside", () => {
+        const onClose = jest.fn();
+
+        const { container } = renderLogin({ onClose });
+
+        fireEvent.mouseDown(
+            container.querySelector(".login-popup")
+        );
+
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    test("displays login image", () => {
+        renderLogin();
+
+        expect(
+            screen.getByRole("img", { name: /medikart login/i })
+        ).toBeInTheDocument();
+    });
+
+    test("dispatches welcome event after successful login", async () => {
+        const welcomeHandler = jest.fn();
+
+        window.addEventListener(
+            "medikart:welcome",
+            welcomeHandler
+        );
+
+        renderLogin();
+
+        fireEvent.change(
+            screen.getByRole("textbox", {
+                name: /email or username/i,
+            }),
+            {
+                target: { value: "demo@example.test" },
+            }
+        );
+
+        fireEvent.change(screen.getByLabelText("Password"), {
+            target: { value: "dummy-password" },
+        });
+
+        fireEvent.click(
+            screen.getByRole("button", { name: /^login$/i })
+        );
+
+        await waitFor(() => {
+            expect(welcomeHandler).toHaveBeenCalled();
+        });
+
+        expect(
+            welcomeHandler.mock.calls[0][0].detail.message
+        ).toBe("Welcome back, Demo User!");
+
+        window.removeEventListener(
+            "medikart:welcome",
+            welcomeHandler
+        );
+    });
 });

@@ -127,7 +127,10 @@ const Login = ({
 
       const currentUser = await getCurrentUser();
       saveLoginSession(currentUser);
-      alert("Login successful!");
+      localStorage.removeItem("medikart_user_away_at");
+      window.dispatchEvent(new CustomEvent("medikart:welcome", {
+        detail: { message: `Welcome back, ${currentUser.name || currentUser.username || currentUser.email || "User"}!` },
+      }));
       handleClose();
     } catch (error) {
       logoutUser();

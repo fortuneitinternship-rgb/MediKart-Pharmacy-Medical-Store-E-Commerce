@@ -15,6 +15,9 @@ export default function VendorRestock() {
     const [lowStock, setLowStock] = useState([]);
     const [vendorOrders, setVendorOrders] = useState([]);
     const [selected, setSelected] = useState(null);
+    const [showNewProductForm, setShowNewProductForm] = useState(false);
+    const [availableProducts, setAvailableProducts] = useState([]);
+    const [newProductId, setNewProductId] = useState("");
     const [form, setForm] = useState(blankOrder);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -50,8 +53,50 @@ export default function VendorRestock() {
 
     const openRestock = (product) => {
         setSelected(product);
+        setShowNewProductForm(false);
         setForm(blankOrder);
         setError("");
+    };
+
+    const openNewProductAssignment = async () => {
+        setError("");
+        try {
+            const result = await api.get("/api/products/admin/all");
+            const products = Array.isArray(result.data) ? result.data : [];
+            setAvailableProducts(products);
+            setNewProductId(products[0]?.id ? String(products[0].id) : "");
+            setForm(blankOrder);
+            setSelected(null);
+            setShowNewProductForm(true);
+        } catch (err) {
+            setError(getApiErrorMessage(err, "Could not load products to assign to a vendor."));
+        }
+    };
+
+    const submitNewProductAssignment = async (event) => {
+        event.preventDefault();
+        const product = availableProducts.find((item) => String(item.id) === String(newProductId));
+        if (!product) {
+            setError("Please select a product from the catalogue.");
+            return;
+        }
+        setSaving(true);
+        setError("");
+        try {
+            await api.post("/api/admin/vendor/orders", {
+                product_id: product.id,
+                quantity: Number(form.quantity),
+                vendor_name: form.vendor_name.trim(),
+                note: form.note.trim() || "New product assignment",
+            });
+            setNotice(`${product.name} has been sent to ${form.vendor_name.trim()} for vendor processing.`);
+            setShowNewProductForm(false);
+            await load();
+        } catch (err) {
+            setError(getApiErrorMessage(err, "Could not assign this product to the vendor."));
+        } finally {
+            setSaving(false);
+        }
     };
 
     const submitRestock = async (event) => {
@@ -125,9 +170,14 @@ export default function VendorRestock() {
                         <h2>Low stock products</h2>
                         <p>Products at {LOW_STOCK_THRESHOLD} units or fewer. Request more stock from a vendor.</p>
                     </div>
-                    <button className="admin-secondary-btn" type="button" onClick={load} disabled={loading}>
-                        <FiRefreshCw /> Refresh
-                    </button>
+                    <div className="admin-row-actions">
+                        <button className="admin-primary-btn" type="button" onClick={openNewProductAssignment}>
+                            <FiPlus /> New Product
+                        </button>
+                        <button className="admin-secondary-btn" type="button" onClick={load} disabled={loading}>
+                            <FiRefreshCw /> Refresh
+                        </button>
+                    </div>
                 </div>
 
                 <div className="admin-table-scroll">
@@ -175,6 +225,40 @@ export default function VendorRestock() {
                     </table>
                 </div>
             </section>
+
+            {showNewProductForm && (
+                <section className="admin-section-surface">
+                    <form onSubmit={submitNewProductAssignment} className="admin-form-grid">
+                        <h2 className="admin-field-wide">Assign a new product to a vendor</h2>
+                        <label className="admin-field admin-field-wide">
+                            Product
+                            <select value={newProductId} onChange={(e) => setNewProductId(e.target.value)} required>
+                                <option value="">Select product</option>
+                                {availableProducts.map((product) => (
+                                    <option key={product.id} value={product.id}>{product.name}</option>
+                                ))}
+                            </select>
+                        </label>
+                        <label className="admin-field">
+                            Vendor name
+                            <input value={form.vendor_name} onChange={(e) => setForm((current) => ({ ...current, vendor_name: e.target.value }))} required minLength={2} maxLength={150} />
+                        </label>
+                        <label className="admin-field">
+                            Quantity requested
+                            <input type="number" min="1" max="100000" step="1" value={form.quantity} onChange={(e) => setForm((current) => ({ ...current, quantity: e.target.value }))} required />
+                        </label>
+                        <label className="admin-field admin-field-wide">
+                            Note for vendor (optional)
+                            <textarea rows="2" maxLength={1000} value={form.note} onChange={(e) => setForm((current) => ({ ...current, note: e.target.value }))} />
+                        </label>
+                        <div className="admin-modal-actions admin-field-wide">
+                            <button type="button" className="admin-secondary-btn" onClick={() => setShowNewProductForm(false)}>Cancel</button>
+                            <button type="submit" className="admin-primary-btn" disabled={saving || !availableProducts.length}>{saving ? "Sending…" : "Send to Vendor"}</button>
+                        </div>
+                        {!availableProducts.length && <p className="admin-field-wide admin-empty">No products are available in the catalogue yet.</p>}
+                    </form>
+                </section>
+            )}
 
             {selected && (
                 <section className="admin-section-surface">

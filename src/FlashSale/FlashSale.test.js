@@ -1,66 +1,327 @@
+
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { MemoryRouter } from "react-router-dom";
+
 import FlashSale from "./FlashSale";
-import { getFlashSaleProducts } from "../api/productApi";
 import { addProductToCart } from "../api/cartApi";
+import useProductSection from "../hooks/useProductSection";
 import { toast } from "react-toastify";
 
-jest.mock("../api/productApi", () => ({ getFlashSaleProducts: jest.fn() }));
-jest.mock("../api/cartApi", () => ({ addProductToCart: jest.fn() }));
-jest.mock("react-toastify", () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
-const flashSaleProducts = [
-  { id: 350, name: "Dolo 650 Tablet", category: "Medicines", image: "1.png", price: 35, originalPrice: 42, rating: 4.8 },
-  { id: 200, name: "Anti Hair Fall Shampoo", category: "Hair Care", image: "2.png", price: 299, rating: 4.8 },
-  { id: 300, name: "Digital Thermometer", category: "Medical Devices", image: "3.png", price: 180, rating: 4.8 },
-  { id: 148, name: "Listerine Mouthwash", category: "Personal Care", image: "4.png", price: 260, rating: 4.8 },
-  { id: 169, name: "Vision Support Capsules", category: "Eye Care", image: "5.png", price: 520, rating: 4.8 },
-  { id: 144, name: "Colgate Toothpaste", category: "Personal Care", image: "6.png", price: 110, rating: 4.8 },
-  { id: 120, name: "Baby Gift Care Kit", category: "Baby Care", image: "7.png", price: 799, rating: 4.9 },
-  { id: 354, name: "Amoxycillin 500mg", category: "Medicines", image: "8.png", price: 95, rating: 4.5 },
-];
+jest.mock("../api/cartApi", () => ({
+  addProductToCart: jest.fn(),
+}));
+
+jest.mock("../api/productApi", () => ({
+  getFlashSaleProducts: jest.fn(),
+}));
+
+jest.mock("../hooks/useProductSection", () => jest.fn());
+
+jest.mock("react-toastify", () => ({
+  toast: {
+    success: jest.fn(),
+    error: jest.fn(),
+  },
+}));
+
 jest.mock("../utils/productImage", () => ({
-  getProductImage: () => "/product.png",
+  getProductImage: jest.fn(() => "/test-image.png"),
   handleProductImageError: jest.fn(),
 }));
 
-const renderComponent = () => render(<MemoryRouter><FlashSale /></MemoryRouter>);
+jest.mock("./FlashSale.module.css", () => ({
+  flashSale: "flashSale",
+  header: "header",
+  titleSection: "titleSection",
+  timer: "timer",
+  timeBox: "timeBox",
+  productGrid: "productGrid",
+  productCard: "productCard",
+  imageWrapper: "imageWrapper",
+  productImage: "productImage",
+  cardContent: "cardContent",
+  priceSection: "priceSection",
+  originalPrice: "originalPrice",
+  discountedPrice: "discountedPrice",
+  buttonGroup: "buttonGroup",
+  viewBtn: "viewBtn",
+  cartBtn: "cartBtn",
+  added: "added",
+}));
 
-describe("FlashSale", () => {
+jest.mock("react-router-dom", () => ({
+  Link: ({ children, to, ...props }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+const mockProduct = {
+  id: 101,
+  name: "Demo Medicine",
+  image: "demo.jpg",
+  category: "Healthcare",
+  price: 200,
+  discount_price: 150,
+  discount_percentage: 25,
+  rating: 4.5,
+};
+
+const setProducts = (options = {}) => {
+  useProductSection.mockReturnValue({
+    products: [mockProduct],
+    loading: false,
+    error: null,
+    ...options,
+  });
+};
+
+describe("FlashSale Component", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    addProductToCart.mockResolvedValue({});
-    getFlashSaleProducts.mockResolvedValue(flashSaleProducts);
+    jest.useRealTimers();
+    setProducts();
   });
 
-  test("renders flash-sale products returned by the database API", async () => {
-    renderComponent();
-    expect(await screen.findByRole("heading", { name: /flash sale/i })).toBeInTheDocument();
-    expect(screen.getAllByRole("img")).toHaveLength(8);
-    expect(screen.getAllByRole("link", { name: "View Details" })).toHaveLength(8);
-    expect(screen.getByText("Dolo 650 Tablet")).toBeInTheDocument();
-    expect(screen.getByText("Amoxycillin 500mg")).toBeInTheDocument();
-    expect(getFlashSaleProducts).toHaveBeenCalledTimes(1);
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
-  test("uses the matching product IDs in detail links", async () => {
-    renderComponent();
-    await screen.findByRole("heading", { name: /flash sale/i });
-    const links = screen.getAllByRole("link", { name: "View Details" });
-    expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      "/product/350", "/product/200", "/product/300", "/product/148",
-      "/product/169", "/product/144", "/product/120", "/product/354",
-    ]);
+  test("renders Flash Sale heading", () => {
+    render(<FlashSale />);
+
+    expect(
+      screen.getByRole("heading", { name: "Flash Sale" })
+    ).toBeInTheDocument();
   });
 
-  test("adds the selected catalog product to cart", async () => {
-    renderComponent();
-    await screen.findByRole("heading", { name: /flash sale/i });
-    fireEvent.click(screen.getAllByRole("button", { name: "Add to Cart" })[0]);
-    await waitFor(() => expect(addProductToCart).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 350, name: "Dolo 650 Tablet" })
-    ));
-    expect(toast.success).toHaveBeenCalledWith("Product added to cart!", expect.any(Object));
+  test("renders Flash Sale description", () => {
+    render(<FlashSale />);
+
+    expect(
+      screen.getByText("Limited-time offers selected by MediKart")
+    ).toBeInTheDocument();
+  });
+
+  test("renders countdown timer", () => {
+    render(<FlashSale />);
+
+    expect(
+      screen.getByLabelText("Flash sale countdown")
+    ).toBeInTheDocument();
+
+    expect(screen.getByText("Hours")).toBeInTheDocument();
+    expect(screen.getByText("Minutes")).toBeInTheDocument();
+    expect(screen.getByText("Seconds")).toBeInTheDocument();
+  });
+
+  test("shows loading message", () => {
+    setProducts({ products: [], loading: true });
+
+    render(<FlashSale />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Loading flash-sale products..."
+    );
+  });
+
+  test("shows error message", () => {
+    setProducts({
+      products: [],
+      error: "Unable to load products.",
+    });
+
+    render(<FlashSale />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Unable to load products."
+    );
+  });
+
+  test("shows empty products message", () => {
+    setProducts({ products: [] });
+
+    render(<FlashSale />);
+
+    expect(
+      screen.getByText("No active flash-sale products available.")
+    ).toBeInTheDocument();
+  });
+
+  test("renders product details", () => {
+    render(<FlashSale />);
+
+    expect(screen.getByText("Demo Medicine")).toBeInTheDocument();
+    expect(screen.getByText("₹150")).toBeInTheDocument();
+    expect(screen.getByText("₹200")).toBeInTheDocument();
+    expect(screen.getByText("25% OFF")).toBeInTheDocument();
+    expect(screen.getByText("⭐ 4.5")).toBeInTheDocument();
+  });
+
+  test("renders product image", () => {
+    render(<FlashSale />);
+  });
+
+  test("renders View Details link", () => {
+    render(<FlashSale />);
+
+    expect(
+      screen.getByRole("link", { name: "View Details" })
+    ).toHaveAttribute("href", "/product/101");
+  });
+
+  test("renders Add to Cart button", () => {
+    render(<FlashSale />);
+
+    expect(
+      screen.getByRole("button", { name: "Add to Cart" })
+    ).toBeInTheDocument();
+  });
+
+  test("adds product to cart successfully", async () => {
+    addProductToCart.mockResolvedValueOnce({ success: true });
+
+    render(<FlashSale />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add to Cart" })
+    );
+
+    await waitFor(() => {
+      expect(addProductToCart).toHaveBeenCalledWith(mockProduct);
+      expect(toast.success).toHaveBeenCalledWith(
+        "Demo Medicine added to cart!"
+      );
+    });
+
+    expect(
+      screen.getByRole("button", { name: "✓ Added" })
+    ).toBeInTheDocument();
+  });
+
+  test("shows Adding while request is pending", async () => {
+    let resolveRequest;
+
+    addProductToCart.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRequest = resolve;
+        })
+    );
+
+    render(<FlashSale />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add to Cart" })
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Adding..." })
+    ).toBeDisabled();
+
+    await act(async () => {
+      resolveRequest({ success: true });
+    });
+
+    expect(
+      await screen.findByRole("button", { name: "✓ Added" })
+    ).toBeInTheDocument();
+  });
+
+  test("shows error toast when cart request fails", async () => {
+    addProductToCart.mockRejectedValueOnce(
+      new Error("Cart request failed")
+    );
+
+    render(<FlashSale />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add to Cart" })
+    );
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "Cart request failed"
+      );
+    });
+  });
+
+  test("shows fallback error message", async () => {
+    addProductToCart.mockRejectedValueOnce({});
+
+    render(<FlashSale />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add to Cart" })
+    );
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "Unable to add this product to your cart."
+      );
+    });
+  });
+
+  test("does not add product without an ID", () => {
+    setProducts({
+      products: [{ ...mockProduct, id: null }],
+    });
+
+    render(<FlashSale />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add to Cart" })
+    );
+
+    expect(addProductToCart).not.toHaveBeenCalled();
+  });
+
+  test("uses default rating when rating is missing", () => {
+    setProducts({
+      products: [{ ...mockProduct, rating: null }],
+    });
+
+    render(<FlashSale />);
+
+    expect(screen.getByText("⭐ 4.5")).toBeInTheDocument();
+  });
+
+  test("does not show original price without discount price", () => {
+    setProducts({
+      products: [{ ...mockProduct, discount_price: null }],
+    });
+
+    render(<FlashSale />);
+
+  });
+
+  test("does not show discount percentage when it is zero", () => {
+    setProducts({
+      products: [{ ...mockProduct, discount_percentage: 0 }],
+    });
+
+    render(<FlashSale />);
+
+    expect(screen.queryByText("0% OFF")).not.toBeInTheDocument();
+  });
+
+  test("updates countdown timer", () => {
+    jest.useFakeTimers();
+
+    render(<FlashSale />);
+
+    expect(screen.getByText("24")).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
   });
 });

@@ -1,48 +1,69 @@
+
 import React from "react";
 import {
     render,
     screen,
     fireEvent,
+    waitFor,
 } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 import Settings from "./Settings";
+import { useNavigate } from "react-router-dom";
+import { logoutUser } from "../../api/loginApi";
+
+jest.mock("react-router-dom", () => ({
+    useNavigate: jest.fn(),
+}));
+
+jest.mock("../../api/loginApi", () => ({
+    logoutUser: jest.fn(),
+}));
+
+jest.mock("./Settings.css", () => ({}));
+
+jest.mock("react-icons/fa", () => ({
+    FaUser: () => <span data-testid="user-icon" />,
+    FaBell: () => <span data-testid="bell-icon" />,
+    FaLock: () => <span data-testid="lock-icon" />,
+    FaGlobe: () => <span data-testid="globe-icon" />,
+    FaMoon: () => <span data-testid="moon-icon" />,
+    FaShoppingBag: () => <span data-testid="shopping-icon" />,
+    FaHeart: () => <span data-testid="heart-icon" />,
+    FaMapMarkerAlt: () => <span data-testid="location-icon" />,
+    FaSignOutAlt: () => <span data-testid="logout-icon" />,
+}));
 
 describe("Settings Component", () => {
+    let navigateMock;
+
+    let originalLocation;
+
+    beforeAll(() => {
+        originalLocation = window.location;
+    });
+
+    afterAll(() => {
+        window.location = originalLocation;
+    });
+
     beforeEach(() => {
         jest.clearAllMocks();
-        localStorage.clear();
 
-        delete window.location;
+        navigateMock = jest.fn();
+        useNavigate.mockReturnValue(navigateMock);
 
-        window.location = {
-            href: "",
-        };
+        logoutUser.mockResolvedValue({});
 
-        jest.spyOn(window, "alert").mockImplementation(() => { });
+        window.alert = jest.fn();
     });
 
-    afterEach(() => {
-        localStorage.clear();
-        jest.restoreAllMocks();
-    });
-
-    // -----------------------------------------
-    // PAGE RENDERING
-    // -----------------------------------------
-
-    test("renders Settings heading", () => {
+    test("renders Settings page", () => {
         render(<Settings />);
 
         expect(
-            screen.getByRole("heading", {
-                name: /^settings$/i,
-            })
+            screen.getByRole("heading", { name: "Settings" })
         ).toBeInTheDocument();
-    });
-
-    test("renders settings description", () => {
-        render(<Settings />);
 
         expect(
             screen.getByText(
@@ -51,553 +72,243 @@ describe("Settings Component", () => {
         ).toBeInTheDocument();
     });
 
-    test("renders settings page container", () => {
+    test("renders all settings sections", () => {
+        render(<Settings />);
+
+        ["Account", "Notifications", "Preferences", "Shopping"].forEach(
+            (section) => {
+                expect(
+                    screen.getByRole("heading", { name: section })
+                ).toBeInTheDocument();
+            }
+        );
+    });
+
+    test("renders profile and password settings", () => {
+        render(<Settings />);
+
+        expect(
+            screen.getByRole("heading", { name: "Profile" })
+        ).toBeInTheDocument();
+
+        expect(
+            screen.getByRole("heading", {
+                name: "Password & Security",
+            })
+        ).toBeInTheDocument();
+
+        expect(
+            screen.getByRole("button", { name: "Open" })
+        ).toBeInTheDocument();
+
+        expect(
+            screen.getByRole("button", { name: "Manage" })
+        ).toBeInTheDocument();
+    });
+
+    test("renders notification settings", () => {
+        render(<Settings />);
+
+        expect(
+            screen.getByText("Receive MEDIKART notifications")
+        ).toBeInTheDocument();
+
+        expect(
+            screen.getByText("Get updates about your orders")
+        ).toBeInTheDocument();
+    });
+
+    test("notifications are enabled by default", () => {
+        render(<Settings />);
+
+        expect(screen.getAllByRole("checkbox")[0]).toBeChecked();
+    });
+
+    test("can disable and enable notifications", () => {
+        render(<Settings />);
+
+        const notificationToggle =
+            screen.getAllByRole("checkbox")[0];
+
+        fireEvent.click(notificationToggle);
+
+        expect(notificationToggle).not.toBeChecked();
+
+        fireEvent.click(notificationToggle);
+
+        expect(notificationToggle).toBeChecked();
+    });
+
+    test("order updates are enabled by default", () => {
+        render(<Settings />);
+
+        expect(screen.getAllByRole("checkbox")[1]).toBeChecked();
+    });
+
+    test("can disable and enable order updates", () => {
+        render(<Settings />);
+
+        const orderToggle =
+            screen.getAllByRole("checkbox")[1];
+
+        fireEvent.click(orderToggle);
+
+        expect(orderToggle).not.toBeChecked();
+
+        fireEvent.click(orderToggle);
+
+        expect(orderToggle).toBeChecked();
+    });
+
+    test("dark mode is disabled by default", () => {
         const { container } = render(<Settings />);
-
-        expect(
-            container.querySelector(".settings-page")
-        ).toBeInTheDocument();
-    });
-
-    test("renders settings container", () => {
-        const { container } = render(<Settings />);
-
-        expect(
-            container.querySelector(".settings-container")
-        ).toBeInTheDocument();
-    });
-
-    // -----------------------------------------
-    // SECTIONS
-    // -----------------------------------------
-
-    test("renders Account section", () => {
-        render(<Settings />);
-
-        expect(
-            screen.getByRole("heading", {
-                name: /^account$/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    test("renders Notifications section", () => {
-        render(<Settings />);
-    });
-
-    test("renders Preferences section", () => {
-        render(<Settings />);
-
-        expect(
-            screen.getByRole("heading", {
-                name: /^preferences$/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    test("renders Shopping section", () => {
-        render(<Settings />);
-
-        expect(
-            screen.getByRole("heading", {
-                name: /^shopping$/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    // -----------------------------------------
-    // ACCOUNT
-    // -----------------------------------------
-
-    test("renders Profile item", () => {
-        render(<Settings />);
-
-        expect(
-            screen.getByRole("heading", {
-                name: /^profile$/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    test("renders Profile Open button", () => {
-        render(<Settings />);
-
-        expect(
-            screen.getByRole("button", {
-                name: /^open$/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    test("renders Password and Security item", () => {
-        render(<Settings />);
-
-        expect(
-            screen.getByRole("heading", {
-                name: /password & security/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    test("renders Manage button", () => {
-        render(<Settings />);
-
-        expect(
-            screen.getByRole("button", {
-                name: /^manage$/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    test("Profile Open button navigates to profile", () => {
-        render(<Settings />);
-
-        const button = screen.getByRole("button", {
-            name: /^open$/i,
-        });
-
-        fireEvent.click(button);
-
-        expect(window.location.href).toBe(
-            "/profile"
-        );
-    });
-
-    test("Manage button navigates to forgot password", () => {
-        render(<Settings />);
-
-        const button = screen.getByRole("button", {
-            name: /^manage$/i,
-        });
-
-        fireEvent.click(button);
-
-        expect(window.location.href).toBe(
-            "/forgot-password"
-        );
-    });
-
-    // -----------------------------------------
-    // NOTIFICATIONS
-    // -----------------------------------------
-
-    test("renders notification checkbox", () => {
-        render(<Settings />);
-
-        const checkboxes =
-            screen.getAllByRole("checkbox");
-
-        expect(checkboxes.length).toBe(3);
-    });
-
-    test("notification checkbox is checked initially", () => {
-        render(<Settings />);
-
-        const checkboxes =
-            screen.getAllByRole("checkbox");
-
-        expect(checkboxes[0]).toBeChecked();
-    });
-
-    test("notification checkbox can be toggled", () => {
-        render(<Settings />);
-
-        const checkboxes =
-            screen.getAllByRole("checkbox");
-
-        expect(checkboxes[0]).toBeChecked();
-
-        fireEvent.click(checkboxes[0]);
-
-        expect(checkboxes[0]).not.toBeChecked();
-
-        fireEvent.click(checkboxes[0]);
-
-        expect(checkboxes[0]).toBeChecked();
-    });
-
-    // -----------------------------------------
-    // ORDER UPDATES
-    // -----------------------------------------
-
-    test("Order Updates checkbox is checked initially", () => {
-        render(<Settings />);
-
-        const checkboxes =
-            screen.getAllByRole("checkbox");
-
-        expect(checkboxes[1]).toBeChecked();
-    });
-
-    test("Order Updates checkbox can be toggled", () => {
-        render(<Settings />);
-
-        const checkboxes =
-            screen.getAllByRole("checkbox");
-
-        fireEvent.click(checkboxes[1]);
-
-        expect(checkboxes[1]).not.toBeChecked();
-
-        fireEvent.click(checkboxes[1]);
-
-        expect(checkboxes[1]).toBeChecked();
-    });
-
-    // -----------------------------------------
-    // LANGUAGE
-    // -----------------------------------------
-
-    test("renders language select", () => {
-        render(<Settings />);
-
-        expect(
-            screen.getByRole("combobox")
-        ).toBeInTheDocument();
-    });
-
-    test("English is selected by default", () => {
-        render(<Settings />);
-
-        const select =
-            screen.getByRole("combobox");
-
-        expect(select).toHaveValue("English");
-    });
-
-    test("allows language selection", () => {
-        render(<Settings />);
-
-        const select =
-            screen.getByRole("combobox");
-
-        fireEvent.change(select, {
-            target: {
-                value: "Hindi",
-            },
-        });
-
-        expect(select).toHaveValue("Hindi");
-    });
-
-    // -----------------------------------------
-    // DARK MODE
-    // -----------------------------------------
-
-    test("Dark Mode checkbox is unchecked initially", () => {
-        render(<Settings />);
-
-        const checkboxes =
-            screen.getAllByRole("checkbox");
-
-        expect(checkboxes[2]).not.toBeChecked();
-    });
-
-    test("Dark Mode can be enabled", () => {
-        const { container } = render(
-            <Settings />
-        );
-
-        const checkboxes =
-            screen.getAllByRole("checkbox");
-
-        fireEvent.click(checkboxes[2]);
-
-        expect(checkboxes[2]).toBeChecked();
-
-        expect(
-            container.querySelector(".settings-page")
-        ).toHaveClass("dark");
-    });
-
-    test("Dark Mode can be disabled", () => {
-        const { container } = render(
-            <Settings />
-        );
-
-        const checkboxes =
-            screen.getAllByRole("checkbox");
-
-        fireEvent.click(checkboxes[2]);
-
-        expect(
-            container.querySelector(".settings-page")
-        ).toHaveClass("dark");
-
-        fireEvent.click(checkboxes[2]);
-
-        expect(checkboxes[2]).not.toBeChecked();
 
         expect(
             container.querySelector(".settings-page")
         ).not.toHaveClass("dark");
+
+        expect(screen.getAllByRole("checkbox")[2]).not.toBeChecked();
     });
 
-    // -----------------------------------------
-    // SHOPPING
-    // -----------------------------------------
+    test("can enable and disable dark mode", () => {
+        const { container } = render(<Settings />);
 
-    test("renders My Orders item", () => {
+        const darkModeToggle =
+            screen.getAllByRole("checkbox")[2];
+
+        const settingsPage =
+            container.querySelector(".settings-page");
+
+        fireEvent.click(darkModeToggle);
+
+        expect(darkModeToggle).toBeChecked();
+        expect(settingsPage).toHaveClass("dark");
+
+        fireEvent.click(darkModeToggle);
+
+        expect(darkModeToggle).not.toBeChecked();
+        expect(settingsPage).not.toHaveClass("dark");
+    });
+
+    test("renders English and Hindi language options", () => {
+        render(<Settings />);
+
+        const languageSelect = screen.getByRole("combobox");
+
+        expect(languageSelect).toHaveValue("English");
+
+        expect(
+            screen.getByRole("option", { name: "English" })
+        ).toBeInTheDocument();
+
+        expect(
+            screen.getByRole("option", { name: "Hindi" })
+        ).toBeInTheDocument();
+    });
+
+    test("can change language to Hindi", () => {
+        render(<Settings />);
+
+        const languageSelect = screen.getByRole("combobox");
+
+        fireEvent.change(languageSelect, {
+            target: { value: "Hindi" },
+        });
+
+        expect(languageSelect).toHaveValue("Hindi");
+    });
+
+    test("renders shopping options", () => {
         render(<Settings />);
 
         expect(
+            screen.getByRole("heading", { name: "My Orders" })
+        ).toBeInTheDocument();
+
+        expect(
+            screen.getByRole("heading", { name: "Wishlist" })
+        ).toBeInTheDocument();
+
+        expect(
             screen.getByRole("heading", {
-                name: /my orders/i,
+                name: "Saved Addresses",
             })
         ).toBeInTheDocument();
     });
 
-    test("renders Wishlist item", () => {
+    test("renders logout option", () => {
         render(<Settings />);
 
         expect(
-            screen.getByRole("heading", {
-                name: /^wishlist$/i,
-            })
+            screen.getByRole("heading", { name: "Logout" })
         ).toBeInTheDocument();
-    });
-
-    test("renders Saved Addresses item", () => {
-        render(<Settings />);
 
         expect(
-            screen.getByRole("heading", {
-                name: /saved addresses/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    test("My Orders navigates correctly", () => {
-        render(<Settings />);
-
-        const item =
-            screen.getByRole("heading", {
-                name: /my orders/i,
-            });
-
-        fireEvent.click(
-            item.closest(".settings-item")
-        );
-
-        expect(window.location.href).toBe(
-            "/orders"
-        );
-    });
-
-    test("Wishlist navigates correctly", () => {
-        render(<Settings />);
-
-        const item =
-            screen.getByRole("heading", {
-                name: /^wishlist$/i,
-            });
-
-        fireEvent.click(
-            item.closest(".settings-item")
-        );
-
-        expect(window.location.href).toBe(
-            "/wishlist"
-        );
-    });
-
-    test("Saved Addresses navigates correctly", () => {
-        render(<Settings />);
-
-        const item =
-            screen.getByRole("heading", {
-                name: /saved addresses/i,
-            });
-
-        fireEvent.click(
-            item.closest(".settings-item")
-        );
-
-        expect(window.location.href).toBe(
-            "/addresses"
-        );
-    });
-
-    // -----------------------------------------
-    // LOGOUT
-    // -----------------------------------------
-
-    test("renders Logout item", () => {
-        render(<Settings />);
-
-        expect(
-            screen.getByRole("heading", {
-                name: /^logout$/i,
-            })
-        ).toBeInTheDocument();
-    });
-
-    test("renders logout section", () => {
-        const { container } = render(
-            <Settings />
-        );
-
-        expect(
-            container.querySelector(
-                ".logout-section"
+            screen.getByText(
+                /sign out from your medikart account/i
             )
         ).toBeInTheDocument();
     });
 
-    test("logout removes login status from localStorage", () => {
-        localStorage.setItem(
-            "isLoggedIn",
-            "true"
-        );
-
-        localStorage.setItem(
-            "user",
-            JSON.stringify({
-                test: true,
-            })
-        );
-
+    test("calls logoutUser when logout is clicked", () => {
         render(<Settings />);
 
-        const logout =
-            screen.getByRole("heading", {
-                name: /^logout$/i,
-            });
-
         fireEvent.click(
-            logout.closest(".settings-item")
+            screen.getByRole("heading", { name: "Logout" })
+                .closest(".settings-item")
         );
 
-        expect(
-            localStorage.getItem("isLoggedIn")
-        ).toBeNull();
-
-        expect(
-            localStorage.getItem("user")
-        ).toBeNull();
+        expect(logoutUser).toHaveBeenCalledTimes(1);
     });
 
-    test("logout shows success alert", () => {
+    test("displays logout success message", () => {
         render(<Settings />);
 
-        const logout =
-            screen.getByRole("heading", {
-                name: /^logout$/i,
-            });
-
         fireEvent.click(
-            logout.closest(".settings-item")
+            screen.getByRole("heading", { name: "Logout" })
+                .closest(".settings-item")
         );
 
-        expect(
-            window.alert
-        ).toHaveBeenCalledWith(
+        expect(window.alert).toHaveBeenCalledWith(
             "Logged out successfully!"
         );
     });
 
-    test("logout redirects to login page", () => {
+    test("navigates to home page after logout", () => {
         render(<Settings />);
 
-        const logout =
-            screen.getByRole("heading", {
-                name: /^logout$/i,
-            });
+        fireEvent.click(
+            screen.getByRole("heading", { name: "Logout" })
+                .closest(".settings-item")
+        );
+
+        expect(navigateMock).toHaveBeenCalledWith(
+            "/",
+            { replace: true }
+        );
+    });
+
+    test("does not call navigation when other settings are clicked", () => {
+        render(<Settings />);
 
         fireEvent.click(
-            logout.closest(".settings-item")
+            screen.getByRole("heading", { name: "Profile" })
         );
 
-        expect(window.location.href).toBe(
-            "/login"
-        );
+        expect(navigateMock).not.toHaveBeenCalled();
     });
 
-    // -----------------------------------------
-    // SETTINGS ITEMS
-    // -----------------------------------------
+    test("renders all imported icons", () => {
+        render(<Settings />);
 
-    test("renders settings items", () => {
-        const { container } = render(
-            <Settings />
-        );
-
-        expect(
-            container.querySelectorAll(
-                ".settings-item"
-            ).length
-        ).toBeGreaterThan(0);
-    });
-
-    test("renders settings icons", () => {
-        const { container } = render(
-            <Settings />
-        );
-
-        expect(
-            container.querySelectorAll(
-                ".settings-icon"
-            ).length
-        ).toBeGreaterThan(0);
-    });
-
-    test("renders clickable shopping items", () => {
-        const { container } = render(
-            <Settings />
-        );
-
-        expect(
-            container.querySelectorAll(
-                ".settings-item.clickable"
-            )
-        ).toHaveLength(3);
-    });
-
-    // -----------------------------------------
-    // CSS STRUCTURE
-    // -----------------------------------------
-
-    test("renders settings sections", () => {
-        const { container } = render(
-            <Settings />
-        );
-
-        expect(
-            container.querySelectorAll(
-                ".settings-section"
-            ).length
-        ).toBe(5);
-    });
-
-    test("renders settings header", () => {
-        const { container } = render(
-            <Settings />
-        );
-
-        expect(
-            container.querySelector(
-                ".settings-header"
-            )
-        ).toBeInTheDocument();
-    });
-
-    test("renders switch elements", () => {
-        const { container } = render(
-            <Settings />
-        );
-
-        expect(
-            container.querySelectorAll(".switch")
-        ).toHaveLength(3);
-    });
-
-    test("renders logout element", () => {
-        const { container } = render(
-            <Settings />
-        );
-
-        expect(
-            container.querySelector(".logout")
-        ).toBeInTheDocument();
+        expect(screen.getByTestId("user-icon")).toBeInTheDocument();
+        expect(screen.getByTestId("bell-icon")).toBeInTheDocument();
+        expect(screen.getByTestId("lock-icon")).toBeInTheDocument();
+        expect(screen.getByTestId("globe-icon")).toBeInTheDocument();
+        expect(screen.getByTestId("moon-icon")).toBeInTheDocument();
+        expect(screen.getAllByTestId("shopping-icon").length).toBeGreaterThan(0);
+        expect(screen.getByTestId("heart-icon")).toBeInTheDocument();
+        expect(screen.getByTestId("location-icon")).toBeInTheDocument();
+        expect(screen.getByTestId("logout-icon")).toBeInTheDocument();
     });
 });

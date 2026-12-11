@@ -23,6 +23,10 @@ export default function AdminLogin() {
         logoutUser();
         throw new Error("This account does not have Admin access. Please use the registered owner/admin account.");
       }
+      localStorage.removeItem("medikart_user_away_at");
+      window.dispatchEvent(new CustomEvent("medikart:welcome", {
+        detail: { message: `Welcome back, ${user.name || user.username || user.email || "Admin"}!` },
+      }));
       navigate("/admin", { replace: true });
     } catch (err) {
       setError(err.message || "Unable to sign in. Please check your details.");

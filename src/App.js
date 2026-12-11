@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -307,46 +307,91 @@ function Layout() {
 }
 
 
+const USER_AWAY_TIMESTAMP_KEY = "medikart_user_away_at";
+const USER_AWAY_LIMIT_MS = 5 * 60 * 1000;
+
 function InactivityLogout() {
   const navigate = useNavigate();
   useEffect(() => {
-    let timer;
-    const loggedIn = () => Boolean(
+    const getSessionUser = () => {
+      try { return JSON.parse(localStorage.getItem("user") || "null"); }
+      catch { return null; }
+    };
+    const hasSession = () => Boolean(
       localStorage.getItem("access_token") ||
       localStorage.getItem("accessToken") ||
-      localStorage.getItem("token") ||
-      localStorage.getItem("user")
+      localStorage.getItem("token")
     );
-    const reset = () => {
-      window.clearTimeout(timer);
-      if (!loggedIn()) return;
-      timer = window.setTimeout(() => {
-        const adminSession = window.location.pathname.startsWith("/admin");
-        ["access_token", "accessToken", "token", "username", "isLoggedIn", "user"].forEach((key) => localStorage.removeItem(key));
-        window.dispatchEvent(new Event("userUpdated"));
-        window.alert("Your session expired due to 5 minutes of inactivity. Please log in again.");
-        navigate(adminSession ? "/admin/login" : "/login", { replace: true });
-      }, 5 * 60 * 1000);
+    const isAdminSession = () => getSessionUser()?.is_admin === true;
+    const clearUserSession = () => {
+      ["access_token", "accessToken", "token", "username", "isLoggedIn", "user", USER_AWAY_TIMESTAMP_KEY]
+        .forEach((key) => localStorage.removeItem(key));
+      window.dispatchEvent(new Event("userUpdated"));
+      navigate("/login", { replace: true });
     };
-    const events = ["mousemove", "mousedown", "keydown", "scroll", "touchstart", "click"];
-    events.forEach((eventName) => window.addEventListener(eventName, reset, { passive: true }));
-    window.addEventListener("userUpdated", reset);
-    window.addEventListener("storage", reset);
-    reset();
+    const checkAwayTime = () => {
+      if (!hasSession() || isAdminSession()) {
+        localStorage.removeItem(USER_AWAY_TIMESTAMP_KEY);
+        return;
+      }
+      const awayAt = Number(localStorage.getItem(USER_AWAY_TIMESTAMP_KEY) || 0);
+      if (awayAt && Date.now() - awayAt >= USER_AWAY_LIMIT_MS) {
+        clearUserSession();
+      } else {
+        localStorage.removeItem(USER_AWAY_TIMESTAMP_KEY);
+      }
+    };
+    const markAway = () => {
+      if (hasSession() && !isAdminSession()) {
+        localStorage.setItem(USER_AWAY_TIMESTAMP_KEY, String(Date.now()));
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") markAway();
+      else checkAwayTime();
+    };
+    window.addEventListener("pagehide", markAway);
+    window.addEventListener("pageshow", checkAwayTime);
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("userUpdated", checkAwayTime);
+    checkAwayTime();
     return () => {
-      window.clearTimeout(timer);
-      events.forEach((eventName) => window.removeEventListener(eventName, reset));
-      window.removeEventListener("userUpdated", reset);
-      window.removeEventListener("storage", reset);
+      window.removeEventListener("pagehide", markAway);
+      window.removeEventListener("pageshow", checkAwayTime);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("userUpdated", checkAwayTime);
     };
   }, [navigate]);
   return null;
+}
+
+function WelcomeMessage() {
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const show = (event) => {
+      setMessage(event.detail?.message || "Welcome to MediKart!");
+      window.setTimeout(() => setMessage(""), 2600);
+    };
+    window.addEventListener("medikart:welcome", show);
+    return () => window.removeEventListener("medikart:welcome", show);
+  }, []);
+  if (!message) return null;
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 100000, display: "grid", placeItems: "center", background: "rgba(15, 23, 42, .28)", padding: 20 }} role="status" aria-live="polite">
+      <div style={{ width: "min(440px, 100%)", padding: "28px 32px", borderRadius: 16, background: "#fff", boxShadow: "0 18px 60px rgba(0,0,0,.22)", textAlign: "center" }}>
+        <div style={{ fontSize: 34, marginBottom: 10 }}>✓</div>
+        <h2 style={{ margin: "0 0 8px", color: "#173b2b" }}>Welcome!</h2>
+        <p style={{ margin: 0, color: "#475569" }}>{message}</p>
+      </div>
+    </div>
+  );
 }
 
 function App() {
   return (
     <BrowserRouter>
       <InactivityLogout />
+      <WelcomeMessage />
       <Layout />
     </BrowserRouter>
   );
