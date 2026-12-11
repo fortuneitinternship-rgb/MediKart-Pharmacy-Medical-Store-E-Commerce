@@ -498,6 +498,7 @@ def get_featured_products(
         .filter(
             Product.is_active.is_(True),
             Product.is_featured.is_(True),
+            Product.stock > 0,
         )
         .all()
     )

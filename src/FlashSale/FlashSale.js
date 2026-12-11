@@ -1,12 +1,10 @@
-
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
-
 import styles from "./FlashSale.module.css";
-
 import { getFlashSaleProducts } from "../api/productApi";
 import { addProductToCart } from "../api/cartApi";
+import useProductSection from "../hooks/useProductSection";
 import {
   getProductImage,
   handleProductImageError,
@@ -18,274 +16,121 @@ const FlashSale = () => {
     minutes: "00",
     seconds: "00",
   });
-
   const [addedItems, setAddedItems] = useState({});
   const [loadingItems, setLoadingItems] = useState({});
-  const [flashSaleProducts, setFlashSaleProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
-  // FLASH SALE TIMER
+  const {
+    products: flashSaleProducts,
+    loading,
+    error,
+  } = useProductSection(getFlashSaleProducts, "Flash-sale");
+
   useEffect(() => {
     const target = Date.now() + 24 * 60 * 60 * 1000;
-
     const updateTimer = () => {
       const difference = Math.max(0, target - Date.now());
-
-      const hours = Math.floor(difference / (1000 * 60 * 60));
-      const minutes = Math.floor(
-        (difference / (1000 * 60)) % 60
-      );
-      const seconds = Math.floor(
-        (difference / 1000) % 60
-      );
-
       setTimeLeft({
-        hours: String(hours).padStart(2, "0"),
-        minutes: String(minutes).padStart(2, "0"),
-        seconds: String(seconds).padStart(2, "0"),
+        hours: String(Math.floor(difference / 3600000)).padStart(2, "0"),
+        minutes: String(Math.floor((difference / 60000) % 60)).padStart(2, "0"),
+        seconds: String(Math.floor((difference / 1000) % 60)).padStart(2, "0"),
       });
-
       return difference > 0;
     };
 
     updateTimer();
-
-    const timer = setInterval(() => {
-      if (!updateTimer()) {
-        clearInterval(timer);
-      }
+    const timer = window.setInterval(() => {
+      if (!updateTimer()) window.clearInterval(timer);
     }, 1000);
 
-    return () => clearInterval(timer);
+    return () => window.clearInterval(timer);
   }, []);
 
-  // FETCH FLASH SALE PRODUCTS
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchProducts = async () => {
-      try {
-        setLoading(true);
-        setError("");
-
-        const saleProducts = await getFlashSaleProducts();
-
-        if (isMounted) {
-          setFlashSaleProducts(Array.isArray(saleProducts) ? saleProducts : []);
-        }
-      } catch (loadError) {
-        console.error(
-          "Unable to load flash-sale products:",
-          loadError
-        );
-
-        if (isMounted) {
-          setError("Flash-sale products could not be loaded.");
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    };
-
-    fetchProducts();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // ADD PRODUCT TO CART
   const handleAddToCart = async (product) => {
-    if (!product?.id || loadingItems[product.id]) {
-      return;
-    }
+    if (!product?.id || loadingItems[product.id]) return;
 
-    const productId = product.id;
-
-    setLoadingItems((prev) => ({
-      ...prev,
-      [productId]: true,
-    }));
-
+    setLoadingItems((previous) => ({ ...previous, [product.id]: true }));
     try {
       await addProductToCart(product);
-
-      toast.success("Product added to cart!", {
-        position: "top-right",
-        autoClose: 2000,
-        theme: "colored",
-      });
-
-      setAddedItems((prev) => ({
-        ...prev,
-        [productId]: true,
-      }));
-
-      setTimeout(() => {
-        setAddedItems((prev) => ({
-          ...prev,
-          [productId]: false,
-        }));
+      toast.success(`${product.name} added to cart!`);
+      setAddedItems((previous) => ({ ...previous, [product.id]: true }));
+      window.setTimeout(() => {
+        setAddedItems((previous) => ({ ...previous, [product.id]: false }));
       }, 2000);
     } catch (cartError) {
-      toast.error(
-        cartError?.message ||
-        "Unable to add this product to your cart."
-      );
+      toast.error(cartError?.message || "Unable to add this product to your cart.");
     } finally {
-      setLoadingItems((prev) => ({
-        ...prev,
-        [productId]: false,
-      }));
+      setLoadingItems((previous) => ({ ...previous, [product.id]: false }));
     }
   };
 
-  // LOADING STATE
-  if (loading) {
-    return (
-      <section className={styles.flashSale}>
-        <p role="status">Loading flash-sale products...</p>
-      </section>
-    );
-  }
-
-  // ERROR STATE
-  if (error) {
-    return (
-      <section className={styles.flashSale}>
-        <p role="alert">{error}</p>
-      </section>
-    );
-  }
-
-  // EMPTY STATE
-  if (flashSaleProducts.length === 0) {
-    return (
-      <section className={styles.flashSale}>
-        <h2>🔥 Flash Sale</h2>
-        <p>No flash-sale products available.</p>
-      </section>
-    );
-  }
-
-  // MAIN JSX
   return (
     <section className={styles.flashSale}>
-      {/* HEADER */}
-      <div className={styles.header}>
-        <div className={styles.titleSection}>
-          <h2>🔥 Flash Sale</h2>
-          <p>Limited Time Deals</p>
-        </div>
-
-        {/* TIMER */}
-        <div className={styles.timer}>
-          <div className={styles.timeBox}>
-            <span>{timeLeft.hours}</span>
-            <small>Hours</small>
+      <div>
+        <div className={styles.header}>
+          <div className={styles.titleSection}>
+            <h2>Flash Sale</h2>
+            <p>Limited-time offers selected by MediKart</p>
           </div>
-
-          <div className={styles.timeBox}>
-            <span>{timeLeft.minutes}</span>
-            <small>Minutes</small>
-          </div>
-
-          <div className={styles.timeBox}>
-            <span>{timeLeft.seconds}</span>
-            <small>Seconds</small>
+          <div className={styles.timer} aria-label="Flash sale countdown">
+            <div className={styles.timeBox}><span>{timeLeft.hours}</span><small>Hours</small></div>
+            <div className={styles.timeBox}><span>{timeLeft.minutes}</span><small>Minutes</small></div>
+            <div className={styles.timeBox}><span>{timeLeft.seconds}</span><small>Seconds</small></div>
           </div>
         </div>
-      </div>
 
-      {/* PRODUCTS */}
-      <div className={styles.productGrid}>
-        {flashSaleProducts.map((product) => (
-          <div
-            key={product.id}
-            className={styles.productCard}
-          >
-            {/* IMAGE */}
-            <div className={styles.imageWrapper}>
-              <img
-                src={getProductImage(
-                  product.image,
-                  product.name,
-                  product.category
-                )}
-                alt={product.name || "Product"}
-                className={styles.productImage}
-                onError={(event) =>
-                  handleProductImageError(
-                    event,
-                    product.name,
-                    product.category
-                  )
-                }
-              />
-            </div>
+        {loading && <p role="status">Loading flash-sale products...</p>}
+        {error && <p role="alert">{error}</p>}
+        {!loading && !error && flashSaleProducts.length === 0 && (
+          <p>No active flash-sale products available.</p>
+        )}
 
-            {/* CONTENT */}
-            <div className={styles.cardContent}>
-              <h3>{product.name}</h3>
-
-              {product.brand && (
-                <p className={styles.brand}>
-                  {product.brand}
-                </p>
-              )}
-
-              {/* RATING */}
-              {product.rating != null && (
-                <div className={styles.rating}>
-                  ⭐ {product.rating}
-                </div>
-              )}
-
-              {/* PRICE */}
-              <div className={styles.priceSection}>
-                {(product.originalPrice || product.original_price || (product.discount_price != null ? product.price : null)) &&
-                  Number(product.originalPrice || product.original_price || product.price) > Number(product.discount_price ?? product.price ?? 0) && (
-                    <span className={styles.originalPrice}>
-                      ₹{Number(product.originalPrice || product.original_price || product.price).toLocaleString("en-IN")}
-                    </span>
-                  )}
-                <span className={styles.discountedPrice}>
-                  ₹{Number(product.discount_price ?? product.price ?? 0).toLocaleString("en-IN")}
-                </span>
-              </div>
-
-              {/* BUTTONS */}
-              <div className={styles.buttonGroup}>
-                <Link
-                  to={`/product/${product.id}`}
-                  className={styles.viewBtn}
-                >
-                  View Details
-                </Link>
-
-                <button
-                  type="button"
-                  className={
-                    addedItems[product.id]
-                      ? styles.added
-                      : styles.cartBtn
+        <div className={styles.productGrid}>
+          {flashSaleProducts.map((product) => (
+            <article className={styles.productCard} key={product.id}>
+              <div className={styles.imageWrapper}>
+                <img
+                  className={styles.productImage}
+                  src={getProductImage(product.image, product.name, product.category)}
+                  alt={product.name}
+                  loading="lazy"
+                  onError={(event) =>
+                    handleProductImageError(event, product.name, product.category)
                   }
-                  onClick={() => handleAddToCart(product)}
-                  disabled={loadingItems[product.id]}
-                >
-                  {loadingItems[product.id]
-                    ? "Adding..."
-                    : addedItems[product.id]
-                      ? "✓ Added"
-                      : "Add to Cart"}
-                </button>
+                />
               </div>
-            </div>
-          </div>
-        ))}
+              <div className={styles.cardContent}>
+                <h3>{product.name}</h3>
+                <div className={styles.priceSection}>
+                  {product.discount_price != null && (
+                    <span className={styles.originalPrice}>₹{Number(product.price).toLocaleString("en-IN")}</span>
+                  )}
+                  <span className={styles.discountedPrice}>
+                    ₹{Number(product.discount_price ?? product.price ?? 0).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                {product.discount_percentage > 0 && (
+                  <p>{Math.round(product.discount_percentage)}% OFF</p>
+                )}
+                <p>⭐ {product.rating || "4.5"}</p>
+                <div className={styles.buttonGroup}>
+                  <Link className={styles.viewBtn} to={`/product/${product.id}`}>View Details</Link>
+                  <button
+                    type="button"
+                    className={`${styles.cartBtn} ${addedItems[product.id] ? styles.added : ""}`}
+                    onClick={() => handleAddToCart(product)}
+                    disabled={Boolean(loadingItems[product.id])}
+                  >
+                    {loadingItems[product.id]
+                      ? "Adding..."
+                      : addedItems[product.id]
+                        ? "✓ Added"
+                        : "Add to Cart"}
+                  </button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
       </div>
     </section>
   );
