@@ -114,7 +114,11 @@ export default function AdminProducts() {
       price: Number(form.price),
       discount_price: form.discount_price === "" ? null : Number(form.discount_price),
       rating: Number(form.rating || 0),
-      stock: Number(form.stock || 0),
+      // New products always start at 0 stock. Stock is only ever added
+      // through the Vendor & Restock flow, where the admin records how
+      // many units a vendor delivered. Only an existing product being
+      // edited can have its stock value sent through directly.
+      stock: editingId ? Number(form.stock || 0) : 0,
       image: form.image.trim() || null,
       flash_sale_start: form.is_flash_sale ? toApiDateTime(form.flash_sale_start) : null,
       flash_sale_end: form.is_flash_sale ? toApiDateTime(form.flash_sale_end) : null,
@@ -217,9 +221,17 @@ export default function AdminProducts() {
         <label>Rating
           <input name="rating" type="number" min="0" max="5" step="0.1" value={form.rating} onChange={updateField} />
         </label>
-        <label>Stock quantity
-          <input name="stock" type="number" min="0" step="1" value={form.stock} onChange={updateField} required />
-        </label>
+        {editingId ? (
+          <label>Stock quantity
+            <input name="stock" type="number" min="0" step="1" value={form.stock} onChange={updateField} required />
+          </label>
+        ) : (
+          <p className="admin-products__stock-note">
+            New products start with 0 stock. Once saved, go to <strong>Vendor &amp; Restock</strong> and use
+            "New Product" to tell us which vendor is supplying it and how many units are coming in — stock is
+            added automatically as soon as you mark that order "Received".
+          </p>
+        )}
         <label>Image URL
           <input name="image" type="url" value={form.image} onChange={updateField} placeholder="https://..." />
         </label>

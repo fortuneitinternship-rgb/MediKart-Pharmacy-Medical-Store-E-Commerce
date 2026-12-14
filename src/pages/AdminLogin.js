@@ -10,7 +10,13 @@ export default function AdminLogin() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => {
+    if (sessionStorage.getItem("medikart_session_expired")) {
+      sessionStorage.removeItem("medikart_session_expired");
+      return "You were signed out after 5 minutes of inactivity. Please log in again.";
+    }
+    return "";
+  });
 
   const submit = async (event) => {
     event.preventDefault();

@@ -1,4 +1,6 @@
+
 import React, { useState } from "react";
+
 import {
     FaSearch,
     FaShoppingBag,
@@ -14,9 +16,26 @@ import {
 
 import "./Help.css";
 
+// ========================================
+// MEDIKART SUPPORT CONTACT DETAILS
+// ========================================
+
+// Enter Admin WhatsApp number with country code.
+// Example: 919876543210
+// Do not use +, spaces or hyphens.
+const ADMIN_WHATSAPP = "9182513854";
+
+const SUPPORT_PHONE = "+919876543210";
+const SUPPORT_EMAIL = "support@medikart.com";
+
 const Help = () => {
+
     const [search, setSearch] = useState("");
     const [openFaq, setOpenFaq] = useState(null);
+
+    // ========================================
+    // HELP CATEGORIES
+    // ========================================
 
     const categories = [
         {
@@ -42,9 +61,13 @@ const Help = () => {
         {
             icon: <FaUser />,
             title: "Account",
-            text: "Manage your Medikart account",
+            text: "Manage your MediKart account",
         },
     ];
+
+    // ========================================
+    // FREQUENTLY ASKED QUESTIONS
+    // ========================================
 
     const faqs = [
         {
@@ -75,147 +98,333 @@ const Help = () => {
         {
             question: "What payment methods are available?",
             answer:
-                "Medikart can support multiple payment methods such as UPI, cards, net banking and Cash on Delivery, depending on availability.",
+                "MediKart can support multiple payment methods such as UPI, cards, net banking and Cash on Delivery, depending on availability.",
         },
         {
-            question: "How can I contact Medikart support?",
+            question: "How can I contact MediKart support?",
             answer:
-                "You can contact our support team through phone, email or live chat using the contact options available on this page.",
+                "You can contact our support team through phone, email or WhatsApp using the contact options available on this page.",
         },
     ];
 
+    // ========================================
+    // SEARCH FAQ
+    // ========================================
+
     const filteredFaqs = faqs.filter((faq) =>
-        faq.question.toLowerCase().includes(search.toLowerCase())
+        `${faq.question} ${faq.answer}`
+            .toLowerCase()
+            .includes(search.trim().toLowerCase())
     );
 
+    // ========================================
+    // FAQ OPEN / CLOSE
+    // ========================================
+
     const toggleFaq = (index) => {
-        setOpenFaq(openFaq === index ? null : index);
+        setOpenFaq((previous) =>
+            previous === index ? null : index
+        );
     };
+
+    // ========================================
+    // DIRECT WHATSAPP CHAT
+    // ========================================
+
+    const handleWhatsAppChat = () => {
+
+        // Validate Admin WhatsApp number
+        if (
+            !ADMIN_WHATSAPP ||
+            ADMIN_WHATSAPP.includes("X") ||
+            !/^\d{10,15}$/.test(ADMIN_WHATSAPP)
+        ) {
+            alert(
+                "Please configure the MediKart Admin WhatsApp number first."
+            );
+            return;
+        }
+
+        // Pre-filled WhatsApp message
+        const message =
+            "Hello MediKart Admin! 👋\n\n" +
+            "I need help with my MediKart account.\n" +
+            "Please assist me with my query.\n\n" +
+            "Thank you!";
+
+        // Encode message
+        const encodedMessage = encodeURIComponent(message);
+
+        // Direct WhatsApp URL
+        const whatsappURL =
+            `https://wa.me/${ADMIN_WHATSAPP}?text=${encodedMessage}`;
+
+        // Open WhatsApp
+        window.open(
+            whatsappURL,
+            "_blank",
+            "noopener,noreferrer"
+        );
+    };
+
+    // ========================================
+    // PHONE SUPPORT
+    // ========================================
+
+    const handlePhoneCall = () => {
+        window.location.href = `tel:${SUPPORT_PHONE}`;
+    };
+
+    // ========================================
+    // EMAIL SUPPORT
+    // ========================================
+
+    const handleEmailSupport = () => {
+        window.location.href = `mailto:${SUPPORT_EMAIL}`;
+    };
+
+    // ========================================
+    // MAIN UI
+    // ========================================
 
     return (
         <div className="help-page">
-            {/* Header */}
+
+            {/* HEADER SECTION */}
+
             <section className="help-header">
+
                 <h1>How can we help you?</h1>
+
                 <p>
-                    Find answers to your questions or get in touch with Medikart Support.
+                    Find answers to your questions or get in touch
+                    with MediKart Support.
                 </p>
 
                 <div className="help-search">
+
                     <FaSearch />
+
                     <input
                         type="text"
                         placeholder="Search for help..."
                         value={search}
-                        onChange={(e) => setSearch(e.target.value)}
+                        onChange={(e) => {
+                            setSearch(e.target.value);
+                            setOpenFaq(null);
+                        }}
+                        aria-label="Search frequently asked questions"
                     />
+
                 </div>
+
             </section>
 
-            {/* Help Categories */}
+            {/* MAIN HELP CONTAINER */}
+
             <section className="help-container">
-                <h2>How can we help?</h2>
 
-                <div className="help-categories">
-                    {categories.map((category, index) => (
-                        <div className="help-category-card" key={index}>
-                            <div className="help-category-icon">
-                                {category.icon}
+                {/* HELP CATEGORIES */}
+
+                <div className="help-category-section">
+
+                    <h2>How can we help?</h2>
+
+                    <div className="help-categories">
+
+                        {categories.map((category) => (
+
+                            <div
+                                className="help-category-card"
+                                key={category.title}
+                            >
+
+                                <div className="help-category-icon">
+                                    {category.icon}
+                                </div>
+
+                                <div className="help-category-content">
+
+                                    <h3>{category.title}</h3>
+
+                                    <p>{category.text}</p>
+
+                                </div>
+
                             </div>
 
-                            <div>
-                                <h3>{category.title}</h3>
-                                <p>{category.text}</p>
-                            </div>
-                        </div>
-                    ))}
+                        ))}
+
+                    </div>
+
                 </div>
 
-                {/* FAQ */}
+                {/* FAQ SECTION */}
+
                 <div className="faq-section">
+
                     <h2>Frequently Asked Questions</h2>
 
                     {filteredFaqs.length > 0 ? (
+
                         filteredFaqs.map((faq, index) => (
-                            <div className="faq-item" key={index}>
+
+                            <div
+                                className="faq-item"
+                                key={faq.question}
+                            >
+
                                 <button
+                                    type="button"
                                     className="faq-question"
                                     onClick={() => toggleFaq(index)}
+                                    aria-expanded={openFaq === index}
                                 >
+
                                     <span>{faq.question}</span>
 
                                     <FaChevronDown
-                                        className={openFaq === index ? "faq-arrow open" : "faq-arrow"}
+                                        className={
+                                            openFaq === index
+                                                ? "faq-arrow open"
+                                                : "faq-arrow"
+                                        }
                                     />
+
                                 </button>
 
                                 {openFaq === index && (
+
                                     <div className="faq-answer">
+
                                         <p>{faq.answer}</p>
+
                                     </div>
+
                                 )}
+
                             </div>
+
                         ))
+
                     ) : (
+
                         <div className="no-faq">
-                            <p>No results found for "{search}"</p>
+
+                            <FaSearch />
+
+                            <p>
+                                No results found for "{search}"
+                            </p>
+
+                            <button
+                                type="button"
+                                onClick={() => setSearch("")}
+                            >
+                                Clear Search
+                            </button>
+
                         </div>
+
                     )}
+
                 </div>
 
-                {/* Contact Support */}
+                {/* CONTACT SUPPORT SECTION */}
+
                 <section className="contact-support">
+
                     <h2>Still need help?</h2>
+
                     <p>
-                        Our support team is ready to help you with your Medikart
-                        experience.
+                        Our support team is ready to help you
+                        with your MediKart experience.
                     </p>
 
                     <div className="support-options">
+
+                        {/* PHONE SUPPORT */}
+
                         <div className="support-card">
-                            <div className="support-icon">
+
+                            <div className="support-icon phone-icon">
                                 <FaPhoneAlt />
                             </div>
 
                             <h3>Call Us</h3>
-                            <p>Mon - Sat, 9 AM - 8 PM</p>
 
-                            <a href="tel:+91 98765 43210">
-                                +91 98765 43210
-                            </a>
+                            <p>
+                                Mon - Sat, 9 AM - 8 PM
+                            </p>
+
+                            <button
+                                type="button"
+                                className="support-link"
+                                onClick={handlePhoneCall}
+                            >
+                                {SUPPORT_PHONE}
+                            </button>
+
                         </div>
 
+                        {/* EMAIL SUPPORT */}
+
                         <div className="support-card">
-                            <div className="support-icon">
+
+                            <div className="support-icon email-icon">
                                 <FaEnvelope />
                             </div>
 
                             <h3>Email Us</h3>
-                            <p>We usually reply within 24 hours</p>
 
-                            <a href="mailto:support@medikart.com">
-                                support@medikart.com
-                            </a>
+                            <p>
+                                We usually reply within 24 hours
+                            </p>
+
+                            <button
+                                type="button"
+                                className="support-link"
+                                onClick={handleEmailSupport}
+                            >
+                                {SUPPORT_EMAIL}
+                            </button>
+
                         </div>
 
+                        {/* WHATSAPP SUPPORT */}
+
                         <div className="support-card">
-                            <div className="support-icon">
+
+                            <div className="support-icon whatsapp-icon">
                                 <FaComments />
                             </div>
 
-                            <h3>Live Chat</h3>
-                            <p>Chat with our support team</p>
+                            <h3>WhatsApp Support</h3>
+
+                            <p>
+                                Chat directly with MediKart Admin
+                            </p>
 
                             <button
+                                type="button"
                                 className="chat-button"
-                                onClick={() => alert("Live chat coming soon!")}
+                                onClick={handleWhatsAppChat}
                             >
+
+                                <FaComments />
+
                                 Start Chat
+
                             </button>
+
                         </div>
+
                     </div>
+
                 </section>
+
             </section>
+
         </div>
     );
 };

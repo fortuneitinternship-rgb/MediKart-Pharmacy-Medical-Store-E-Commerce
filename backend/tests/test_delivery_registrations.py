@@ -51,6 +51,11 @@ def test_delivery_registration_can_be_approved_and_used_to_log_in(
             "confirm_password": "delivery-pass-123",
             "address": "221B New Delhi",
             "phone": "9876543210",
+            "aadhaar_number": "123456789012",
+            "driving_license_number": "DL123456789",
+            "driving_license_expiry": "2030-12-31",
+            "vehicle_number": "TS09AB1234",
+            "vehicle_type": "Bike",
         },
         files={
             "photo": (

@@ -29,6 +29,13 @@ const Login = ({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
+  const [sessionNotice] = useState(() => {
+    if (sessionStorage.getItem("medikart_session_expired")) {
+      sessionStorage.removeItem("medikart_session_expired");
+      return "You were signed out after 5 minutes of inactivity. Please log in again.";
+    }
+    return "";
+  });
 
   /* =====================================================
      CLOSE LOGIN
@@ -201,6 +208,23 @@ const Login = ({
             <p className="auth-subtitle">
               Login to continue shopping with MEDIKART
             </p>
+
+            {sessionNotice && (
+              <p
+                role="alert"
+                style={{
+                  background: "#eff6ff",
+                  border: "1px solid #bfdbfe",
+                  color: "#1e3a8a",
+                  borderRadius: "8px",
+                  padding: "0.6rem 0.9rem",
+                  fontSize: "0.875rem",
+                  margin: "0 0 12px",
+                }}
+              >
+                {sessionNotice}
+              </p>
+            )}
 
             {/* =================================================
                 FORM

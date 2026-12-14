@@ -424,16 +424,19 @@ def get_all_products_for_admin(
     current_admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
+    # NOTE: do NOT run this through get_unique_products() here. That helper
+    # drops rows that share a name/image, which is meant for the public shop
+    # listing. On the admin catalogue it was silently hiding real rows (e.g.
+    # an inactive duplicate), so the dashboard's "Inactive" count never
+    # matched any row visible in the admin Products table. The admin view
+    # must show every product, active or not.
     products = (
         db.query(Product)
         .options(joinedload(Product.category))
         .order_by(Product.name.asc(), Product.id.asc())
         .all()
     )
-    return [
-        product_response(product)
-        for product in get_unique_products(products)
-    ]
+    return [product_response(product) for product in products]
 
 
 # =================================================

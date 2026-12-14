@@ -7,7 +7,6 @@ import {
   FaHeart,
   FaShoppingCart,
   FaMapMarkerAlt,
-  FaFileMedical,
   FaCreditCard,
   FaBell,
   FaCog,
@@ -134,12 +133,6 @@ const Account = () => {
       title: "Saved Addresses",
       description: "Manage your delivery addresses",
       path: "/addresses",
-    },
-    {
-      icon: <FaFileMedical />,
-      title: "My Prescriptions",
-      description: "Upload and manage prescriptions",
-      path: "/prescriptions",
     },
     {
       icon: <FaCreditCard />,

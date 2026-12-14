@@ -2467,7 +2467,10 @@ def test_admin_can_review_prescription_and_send_recommendations(client, users):
     uploaded = client.post(
         "/api/prescriptions",
         headers=customer_headers,
-        files={"file": ("review.pdf", b"%PDF-1.7 invalid sample", "application/pdf")},
+        files={
+            "file": ("review.pdf", b"%PDF-1.7 invalid sample", "application/pdf"),
+            "video_proof": ("proof.mp4", b"test-video-content", "video/mp4"),
+        }
     )
     assert uploaded.status_code == 201
     prescription_id = uploaded.json()["id"]
@@ -2531,7 +2534,10 @@ def test_health_records_and_prescriptions_are_user_owned(client, users):
     upload = client.post(
         "/api/prescriptions",
         headers=headers,
-        files={"file": ("test.pdf", b"%PDF-1.7 test", "application/pdf")},
+        files={
+            "file": ("test.pdf", b"%PDF-1.7 test", "application/pdf"),
+            "video_proof": ("proof.mp4", b"test-video-content", "video/mp4"),
+        }
     )
     assert upload.status_code == 201
     assert upload.json()["filename"] == "test.pdf"

@@ -308,8 +308,22 @@ function Layout() {
 
 
 const USER_AWAY_TIMESTAMP_KEY = "medikart_user_away_at";
-const USER_AWAY_LIMIT_MS = 5 * 60 * 1000;
+const LAST_ACTIVITY_KEY = "medikart_last_activity_at";
+const SESSION_EXPIRED_FLAG = "medikart_session_expired";
+// Both shoppers and admins are signed out after this many ms of inactivity.
+const IDLE_LIMIT_MS = 5 * 60 * 1000;
+const IDLE_CHECK_INTERVAL_MS = 10 * 1000;
+// Don't write to localStorage on every single mousemove/scroll — only once
+// every few seconds is enough to keep the "last activity" timestamp fresh.
+const ACTIVITY_WRITE_THROTTLE_MS = 5 * 1000;
 
+/*
+ * Signs a user OR admin out automatically after 5 minutes with no activity
+ * (no mouse movement, clicks, key presses, scrolling or touches), and after
+ * returning to a tab that was away for 5+ minutes. On sign-out it drops a
+ * "please log in again" flag that the Login / Admin Login pages read once
+ * and then clear.
+ */
 function InactivityLogout() {
   const navigate = useNavigate();
   useEffect(() => {
@@ -323,43 +337,75 @@ function InactivityLogout() {
       localStorage.getItem("token")
     );
     const isAdminSession = () => getSessionUser()?.is_admin === true;
-    const clearUserSession = () => {
-      ["access_token", "accessToken", "token", "username", "isLoggedIn", "user", USER_AWAY_TIMESTAMP_KEY]
+
+    const clearSession = () => {
+      const wasAdmin = isAdminSession();
+      ["access_token", "accessToken", "token", "username", "isLoggedIn", "user", USER_AWAY_TIMESTAMP_KEY, LAST_ACTIVITY_KEY]
         .forEach((key) => localStorage.removeItem(key));
+      sessionStorage.setItem(SESSION_EXPIRED_FLAG, "1");
       window.dispatchEvent(new Event("userUpdated"));
-      navigate("/login", { replace: true });
+      navigate(wasAdmin ? "/admin/login" : "/login", { replace: true });
     };
+
     const checkAwayTime = () => {
-      if (!hasSession() || isAdminSession()) {
+      if (!hasSession()) {
         localStorage.removeItem(USER_AWAY_TIMESTAMP_KEY);
         return;
       }
       const awayAt = Number(localStorage.getItem(USER_AWAY_TIMESTAMP_KEY) || 0);
-      if (awayAt && Date.now() - awayAt >= USER_AWAY_LIMIT_MS) {
-        clearUserSession();
+      if (awayAt && Date.now() - awayAt >= IDLE_LIMIT_MS) {
+        clearSession();
       } else {
         localStorage.removeItem(USER_AWAY_TIMESTAMP_KEY);
       }
     };
     const markAway = () => {
-      if (hasSession() && !isAdminSession()) {
+      if (hasSession()) {
         localStorage.setItem(USER_AWAY_TIMESTAMP_KEY, String(Date.now()));
       }
     };
+
+    // True in-page idle check: fires even if the tab stays focused the
+    // whole time but the person simply stops interacting with it.
+    const checkIdleTime = () => {
+      if (!hasSession()) return;
+      const lastActivity = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || Date.now());
+      if (Date.now() - lastActivity >= IDLE_LIMIT_MS) {
+        clearSession();
+      }
+    };
+
+    let lastWrite = 0;
+    const recordActivity = () => {
+      const now = Date.now();
+      if (now - lastWrite < ACTIVITY_WRITE_THROTTLE_MS) return;
+      lastWrite = now;
+      if (hasSession()) localStorage.setItem(LAST_ACTIVITY_KEY, String(now));
+    };
+
     const handleVisibility = () => {
       if (document.visibilityState === "hidden") markAway();
-      else checkAwayTime();
+      else { checkAwayTime(); recordActivity(); }
     };
+
+    const activityEvents = ["mousemove", "mousedown", "keydown", "scroll", "touchstart", "click"];
+    activityEvents.forEach((eventName) => window.addEventListener(eventName, recordActivity, { passive: true }));
     window.addEventListener("pagehide", markAway);
     window.addEventListener("pageshow", checkAwayTime);
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("userUpdated", checkAwayTime);
+    const idleTimer = window.setInterval(checkIdleTime, IDLE_CHECK_INTERVAL_MS);
+
     checkAwayTime();
+    recordActivity();
+
     return () => {
+      activityEvents.forEach((eventName) => window.removeEventListener(eventName, recordActivity));
       window.removeEventListener("pagehide", markAway);
       window.removeEventListener("pageshow", checkAwayTime);
       document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("userUpdated", checkAwayTime);
+      window.clearInterval(idleTimer);
     };
   }, [navigate]);
   return null;
