@@ -124,27 +124,12 @@ def ensure_product_is_unique(
 
 
 def get_unique_products(products):
-    """Return one row per product name or image."""
-    seen_names = set()
-    seen_images = set()
-    unique = []
+    """Preserve every distinct database product, even when images are shared.
 
-    for product in products:
-        normalized_name = normalize_text(product.name)
-        normalized_image = (product.image or "").strip().casefold()
-
-        if normalized_name and normalized_name in seen_names:
-            continue
-        if normalized_image and normalized_image in seen_images:
-            continue
-
-        if normalized_name:
-            seen_names.add(normalized_name)
-        if normalized_image:
-            seen_images.add(normalized_image)
-        unique.append(product)
-
-    return unique
+    Product identity is the database ID, never its image URL. Two products may
+    legitimately use the same catalogue photo.
+    """
+    return list(products)
 
 
 # =================================================
@@ -289,10 +274,10 @@ def create_product(
     db: Session = Depends(get_db),
 ):
 
+    # Product names are unique, but image URLs are reusable across products.
     ensure_product_is_unique(
         db=db,
         name=data.name,
-        image=data.image,
     )
 
     values = data.model_dump(exclude={"category"})
@@ -374,15 +359,6 @@ def update_product(
             raise HTTPException(
                 status_code=409,
                 detail="A product with this name already exists.",
-            )
-
-        if (
-            normalized_image
-            and (existing.image or "").strip() == normalized_image
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail="A product with this image already exists.",
             )
 
     category_name = values.pop("category", None)

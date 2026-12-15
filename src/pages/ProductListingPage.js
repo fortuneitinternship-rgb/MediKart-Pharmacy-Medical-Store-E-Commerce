@@ -76,9 +76,13 @@ const ProductListing = () => {
     };
 
     loadProducts();
+    window.addEventListener("medikart:products-updated", loadProducts);
+    window.addEventListener("focus", loadProducts);
 
     return () => {
       isMounted = false;
+      window.removeEventListener("medikart:products-updated", loadProducts);
+      window.removeEventListener("focus", loadProducts);
     };
   }, []);
 

@@ -82,6 +82,33 @@ async def upload_admin_profile_image(
     return {"profile_image": image_url}
 
 
+@router.post("/catalog-image", status_code=status.HTTP_201_CREATED)
+async def upload_catalog_image(
+    file: UploadFile = File(...),
+    current_admin: User = Depends(get_current_admin),
+):
+    """Store a confirmed product/category image and return its public uploads path."""
+    signature = IMAGE_SIGNATURES.get(file.content_type or "")
+    if signature is None:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Upload a JPEG, PNG, or WebP image.",
+        )
+    content = await file.read(MAX_PRODUCT_IMAGE_SIZE + 1)
+    if not content:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The selected image is empty.")
+    if len(content) > MAX_PRODUCT_IMAGE_SIZE:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Images must be 5 MB or smaller.")
+    extension, matches_signature = signature
+    if not matches_signature(content):
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="The file content does not match its image type.")
+    image_directory = settings.UPLOAD_DIR / "catalog"
+    image_directory.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid4().hex}{extension}"
+    (image_directory / filename).write_bytes(content)
+    return {"image_url": f"/uploads/catalog/{filename}"}
+
+
 @router.post(
     "/products/{product_id}",
     status_code=status.HTTP_201_CREATED,

@@ -20,24 +20,28 @@ function SearchBar() {
 
   useEffect(() => {
     let active = true;
-    getProducts()
-      .then((items) => {
+    const loadProducts = async () => {
+      setLoading(true);
+      try {
+        const items = await getProducts();
         if (active) {
           setProducts(Array.isArray(items) ? items : []);
           setLoadError("");
         }
-      })
-      .catch((error) => {
-        if (active) {
-          setLoadError(getApiErrorMessage(error, "Products could not be loaded."));
-        }
-      })
-      .finally(() => {
+      } catch (error) {
+        if (active) setLoadError(getApiErrorMessage(error, "Products could not be loaded."));
+      } finally {
         if (active) setLoading(false);
-      });
-
+      }
+    };
+    const refresh = () => loadProducts();
+    loadProducts();
+    window.addEventListener("medikart:products-updated", refresh);
+    window.addEventListener("focus", refresh);
     return () => {
       active = false;
+      window.removeEventListener("medikart:products-updated", refresh);
+      window.removeEventListener("focus", refresh);
     };
   }, []);
 
@@ -86,6 +90,11 @@ function SearchBar() {
           onChange={(e) => {
             setSearchTerm(e.target.value);
             setShowResults(true);
+          }}
+          onFocus={() => {
+            setShowResults(Boolean(searchTerm));
+            // Fetch current catalogue when the customer opens the search field.
+            getProducts().then((items) => setProducts(Array.isArray(items) ? items : [])).catch(() => {});
           }}
           className="search-input"
         />

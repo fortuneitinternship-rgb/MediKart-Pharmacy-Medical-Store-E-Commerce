@@ -188,6 +188,10 @@ export default function AdminPanel() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(blankProduct);
   const [categoryForm, setCategoryForm] = useState(blankCategory);
+  const [selectedCatalogImage, setSelectedCatalogImage] = useState(null);
+  const [catalogImagePreview, setCatalogImagePreview] = useState("");
+  const [catalogImageConfirmed, setCatalogImageConfirmed] = useState(false);
+  const [catalogImageError, setCatalogImageError] = useState("");
   const [editingCategoryId, setEditingCategoryId] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
@@ -422,19 +426,75 @@ export default function AdminPanel() {
       return String(a.name || "").localeCompare(String(b.name || ""));
     });
   }, [filteredProducts, inventorySort, salesById]);
-  const openNewProduct = () => { setEditingId(null); setForm(blankProduct); setModalOpen(true); };
-  const openEditProduct = (product) => { setEditingId(product.id); setForm({ name: product.name || "", brand: product.brand || "", category: product.category || "", description: product.description || "", price: String(product.price ?? ""), discount_price: product.discount_price == null ? "" : String(product.discount_price), stock: String(product.stock ?? 0), image: product.image || "", pack_size: product.pack_size || "", expiry: product.expiry || "", delivery: product.delivery || "", return_policy: product.return_policy || "", flash_sale_start: toDateTimeLocal(product.flash_sale_start), flash_sale_end: toDateTimeLocal(product.flash_sale_end), is_active: product.is_active !== false, is_featured: Boolean(product.is_featured), is_trending: Boolean(product.is_trending), is_flash_sale: Boolean(product.is_flash_sale) }); setModalOpen(true); };
+  const resetCatalogImage = (image = "", confirmed = false) => {
+    if (catalogImagePreview.startsWith("blob:")) URL.revokeObjectURL(catalogImagePreview);
+    setSelectedCatalogImage(null);
+    setCatalogImagePreview(image ? getAdminAvatarUrl(image) : "");
+    setCatalogImageConfirmed(confirmed);
+    setCatalogImageError("");
+  };
+  const changeCatalogImageUrl = (value, setter) => {
+    if (catalogImagePreview.startsWith("blob:")) URL.revokeObjectURL(catalogImagePreview);
+    setSelectedCatalogImage(null);
+    setCatalogImagePreview(value ? getAdminAvatarUrl(value) : "");
+    setCatalogImageConfirmed(false);
+    setCatalogImageError("");
+    setter((current) => ({ ...current, image: value }));
+  };
+  const chooseCatalogImage = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+      setCatalogImageError("Please select a JPG, PNG, or WebP photo.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setCatalogImageError("Please select an image smaller than 5 MB.");
+      event.target.value = "";
+      return;
+    }
+    if (catalogImagePreview.startsWith("blob:")) URL.revokeObjectURL(catalogImagePreview);
+    setSelectedCatalogImage(file);
+    setCatalogImagePreview(URL.createObjectURL(file));
+    setCatalogImageConfirmed(false);
+    setCatalogImageError("");
+  };
+  const confirmCatalogImage = (accepted) => {
+    setCatalogImageConfirmed(accepted);
+    if (!accepted) {
+      if (catalogImagePreview.startsWith("blob:")) URL.revokeObjectURL(catalogImagePreview);
+      setSelectedCatalogImage(null);
+      setCatalogImagePreview("");
+      setCatalogImageError("Please select another photo or enter a different image URL.");
+      // The caller clears the corresponding URL field when rejecting.
+    }
+  };
+  const uploadCatalogImageIfNeeded = async () => {
+    if (!selectedCatalogImage) return null;
+    const body = new FormData();
+    body.append("file", selectedCatalogImage);
+    const { data } = await api.post("/api/uploads/catalog-image", body, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return data.image_url;
+  };
+  const openNewProduct = () => { resetCatalogImage(); setEditingId(null); setForm(blankProduct); setModalOpen(true); };
+  const openEditProduct = (product) => { resetCatalogImage(product.image || "", Boolean(product.image)); setEditingId(product.id); setForm({ name: product.name || "", brand: product.brand || "", category: product.category || "", description: product.description || "", price: String(product.price ?? ""), discount_price: product.discount_price == null ? "" : String(product.discount_price), stock: String(product.stock ?? 0), image: product.image || "", pack_size: product.pack_size || "", expiry: product.expiry || "", delivery: product.delivery || "", return_policy: product.return_policy || "", flash_sale_start: toDateTimeLocal(product.flash_sale_start), flash_sale_end: toDateTimeLocal(product.flash_sale_end), is_active: product.is_active !== false, is_featured: Boolean(product.is_featured), is_trending: Boolean(product.is_trending), is_flash_sale: Boolean(product.is_flash_sale) }); setModalOpen(true); };
   const changeField = (e) => { const { name, value, type, checked } = e.target; setForm((old) => ({ ...old, [name]: type === "checkbox" ? checked : value })); };
   const saveProduct = async (e) => {
-    e.preventDefault(); setSaving(true); setError("");
+    e.preventDefault();
+    if (!catalogImagePreview || !catalogImageConfirmed) { setCatalogImageError("Please select a photo and confirm that it is correct before submitting."); return; }
+    setSaving(true); setError("");
     // Explicit allow-list matches ProductCreate/ProductUpdate (extra=forbid) in FastAPI.
     const payload = { name: form.name.trim(), brand: form.brand.trim() || null, category: form.category.trim(), description: form.description.trim() || null, price: Number(form.price), discount_price: form.discount_price === "" ? null : Number(form.discount_price), ...(editingId ? {} : { stock: 0 }), image: form.image.trim() || null, pack_size: form.pack_size.trim() || null, expiry: form.expiry.trim() || null, delivery: form.delivery.trim() || null, return_policy: form.return_policy.trim() || null, flash_sale_start: form.flash_sale_start ? new Date(form.flash_sale_start).toISOString() : null, flash_sale_end: form.flash_sale_end ? new Date(form.flash_sale_end).toISOString() : null, is_active: Boolean(form.is_active), is_featured: Boolean(form.is_featured), is_trending: Boolean(form.is_trending), is_flash_sale: Boolean(form.is_flash_sale) };
-    try { if (editingId) await api.put(`/api/products/${editingId}`, payload); else await api.post("/api/products", payload); setModalOpen(false); setNotice(editingId ? "Product updated successfully" : "Product added successfully"); await loadAll(); }
+    try { const uploadedImage = await uploadCatalogImageIfNeeded(); if (uploadedImage) payload.image = uploadedImage; if (editingId) await api.put(`/api/products/${editingId}`, payload); else await api.post("/api/products", payload); window.dispatchEvent(new CustomEvent("medikart:products-updated")); setModalOpen(false); setNotice(editingId ? "Product updated successfully" : "Product added successfully"); await loadAll(); }
     catch (err) { setError(getApiErrorMessage(err, "Could not save product. Check the entered values.")); }
     finally { setSaving(false); }
   };
   const saveCategory = async (event) => {
     event.preventDefault();
+    if (!catalogImagePreview || !catalogImageConfirmed) { setCatalogImageError("Please select a photo and confirm that it is correct before submitting."); return; }
     setSaving(true);
     setError("");
     const payload = {
@@ -445,6 +505,8 @@ export default function AdminPanel() {
       show_in_shop: Boolean(categoryForm.show_in_shop),
     };
     try {
+      const uploadedImage = await uploadCatalogImageIfNeeded();
+      if (uploadedImage) payload.image = uploadedImage;
       if (editingCategoryId) {
         await api.put(`/api/categories/${editingCategoryId}`, payload);
         setNotice("Category updated.");
@@ -452,6 +514,7 @@ export default function AdminPanel() {
         await api.post("/api/categories", payload);
         setNotice("Category added.");
       }
+      resetCatalogImage();
       setCategoryForm(blankCategory);
       setEditingCategoryId(null);
       setCategoryModalOpen(false);
@@ -495,6 +558,7 @@ export default function AdminPanel() {
     }
   };
   const editCategory = (category) => {
+    resetCatalogImage(category.image || "", Boolean(category.image));
     setEditingCategoryId(category.id);
     setCategoryModalOpen(true);
     setCategoryForm({
@@ -509,10 +573,12 @@ export default function AdminPanel() {
     setEditingCategoryId(null);
     setCategoryModalOpen(false);
     setCategoryForm(blankCategory);
+    resetCatalogImage();
   };
   const openNewCategory = () => {
     setEditingCategoryId(null);
     setCategoryForm(blankCategory);
+    resetCatalogImage();
     setCategoryModalOpen(true);
   };
   const checkBackendHealth = async () => {
@@ -527,7 +593,7 @@ export default function AdminPanel() {
     }
   };
   const removeProduct = (product) => setDeleteTarget(product);
-  const confirmDeleteProduct = async () => { if (!deleteTarget) return; const target = deleteTarget; setDeleteTarget(null); try { await api.delete(`/api/products/${target.id}`); setProducts((list) => list.filter((p) => p.id !== target.id)); setNotice("Product deleted successfully"); } catch (err) { setError(getApiErrorMessage(err, "Could not delete product.")); } };
+  const confirmDeleteProduct = async () => { if (!deleteTarget) return; const target = deleteTarget; setDeleteTarget(null); try { await api.delete(`/api/products/${target.id}`); setProducts((list) => list.filter((p) => p.id !== target.id)); window.dispatchEvent(new CustomEvent("medikart:products-updated")); setNotice("Product deleted successfully"); } catch (err) { setError(getApiErrorMessage(err, "Could not delete product.")); } };
   const updateOrderStatus = async (order, status) => { try { await api.patch(`/api/admin/orders/${encodeURIComponent(order.order_id)}/status`, { status }); setNotice(`Order ${order.order_id} updated`); await loadAll(); } catch (err) { setError(getApiErrorMessage(err, "Could not update order status.")); } };
   const signOut = () => { logoutUser(); navigate("/", { replace: true }); };
   const metricCards = [
@@ -629,8 +695,8 @@ export default function AdminPanel() {
       {selectedCategory && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedCategory(null); }}><section className="admin-confirm-modal admin-category-view-modal" role="dialog" aria-modal="true"><button className="admin-icon-btn admin-modal-close" onClick={() => setSelectedCategory(null)} aria-label="Close">×</button><h2>{selectedCategory.name}</h2>{(selectedCategory.image || categoryImageFallbacks[String(selectedCategory.name || "").toLowerCase()]) && <img src={selectedCategory.image ? getAdminAvatarUrl(selectedCategory.image) : categoryImageFallbacks[String(selectedCategory.name || "").toLowerCase()]} alt={selectedCategory.name} />}<p>{selectedCategory.description || "No description provided."}</p><p><strong>Status:</strong> {selectedCategory.is_active ? "Active" : "Inactive"}</p><p><strong>Products:</strong> {products.filter((product) => String(product.category || "").toLowerCase() === String(selectedCategory.name || "").toLowerCase()).length}</p><button className="admin-secondary-btn" onClick={() => setSelectedCategory(null)}>Close</button></section></div>}
 
       {deleteTarget && <div className="admin-modal-backdrop"><section className="admin-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="admin-delete-title"><h2 id="admin-delete-title">Delete product?</h2><p>“{deleteTarget.name}” will be removed from the catalogue. This action cannot be undone.</p><div className="admin-modal-actions"><button className="admin-secondary-btn" onClick={() => setDeleteTarget(null)}>Cancel</button><button className="admin-danger-btn" onClick={confirmDeleteProduct}>Delete product</button></div></section></div>}
-      {categoryModalOpen && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeCategoryEditor(); }}><section className="admin-product-modal admin-category-modal" role="dialog" aria-modal="true" aria-labelledby="admin-category-modal-title"><header><div><p className="admin-kicker">STORE CATEGORIES</p><h2 id="admin-category-modal-title">{editingCategoryId !== null ? "Edit category" : "Add category"}</h2><p>{editingCategoryId !== null ? "Update the category details and image." : "Add a category to your customer catalogue."}</p></div><button type="button" className="admin-icon-btn admin-modal-close" onClick={closeCategoryEditor} aria-label="Close">×</button></header><form onSubmit={saveCategory}><div className="admin-form-grid"><label className="admin-field admin-field-wide">Category name<input value={categoryForm.name} onChange={(event) => setCategoryForm((current) => ({ ...current, name: event.target.value }))} required maxLength="100" /></label><label className="admin-field admin-field-wide">Description<textarea rows="3" value={categoryForm.description} onChange={(event) => setCategoryForm((current) => ({ ...current, description: event.target.value }))} /></label><label className="admin-field admin-field-wide">Image URL<input value={categoryForm.image} onChange={(event) => setCategoryForm((current) => ({ ...current, image: event.target.value }))} maxLength="500" /></label>
-        <div className="admin-field-wide admin-category-visibility"><label className="admin-toggle-row"><span>Show on Home page</span><input type="checkbox" role="switch" checked={categoryForm.show_on_home} onChange={(event) => setCategoryForm((current) => ({ ...current, show_on_home: event.target.checked }))} /></label><label className="admin-toggle-row"><span>Show in Shop by Category page</span><input type="checkbox" role="switch" checked={categoryForm.show_in_shop} onChange={(event) => setCategoryForm((current) => ({ ...current, show_in_shop: event.target.checked }))} /></label></div><div className="admin-image-preview admin-field-wide">{categoryForm.image ? <img src={getAdminAvatarUrl(categoryForm.image)} alt={`${categoryForm.name || "Category"} preview`} onError={(event) => handleCategoryImageError(event, categoryForm.name)} /> : <img src={categoryImageFallbacks[categoryForm.name.trim().toLowerCase()]} alt={`${categoryForm.name || "Category"} preview`} onError={(event) => { event.currentTarget.hidden = true; }} />}{!categoryImageFallbacks[categoryForm.name.trim().toLowerCase()] && !categoryForm.image && <span className="admin-image-placeholder"><FiTag aria-hidden="true" /></span>}<div><strong>Category image preview</strong><small>{categoryForm.image ? "Preview of the category image." : categoryForm.name.trim() ? "Showing the matching category image when available." : "Add a category name or image URL to preview it."}</small></div></div></div><div className="admin-modal-actions"><button type="button" className="admin-secondary-btn" onClick={closeCategoryEditor}>Cancel</button><button type="submit" className="admin-primary-btn" disabled={saving}>{saving ? "Saving…" : editingCategoryId !== null ? "Save category" : "Add category"}</button></div></form></section></div>}
+      {categoryModalOpen && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeCategoryEditor(); }}><section className="admin-product-modal admin-category-modal" role="dialog" aria-modal="true" aria-labelledby="admin-category-modal-title"><header><div><p className="admin-kicker">STORE CATEGORIES</p><h2 id="admin-category-modal-title">{editingCategoryId !== null ? "Edit category" : "Add category"}</h2><p>{editingCategoryId !== null ? "Update the category details and image." : "Add a category to your customer catalogue."}</p></div><button type="button" className="admin-icon-btn admin-modal-close" onClick={closeCategoryEditor} aria-label="Close">×</button></header><form onSubmit={saveCategory}><div className="admin-form-grid"><label className="admin-field admin-field-wide">Category name<input value={categoryForm.name} onChange={(event) => setCategoryForm((current) => ({ ...current, name: event.target.value }))} required maxLength="100" /></label><label className="admin-field admin-field-wide">Description<textarea rows="3" value={categoryForm.description} onChange={(event) => setCategoryForm((current) => ({ ...current, description: event.target.value }))} /></label><label className="admin-field admin-field-wide">Image URL<input value={categoryForm.image} onChange={(event) => changeCatalogImageUrl(event.target.value, setCategoryForm)} placeholder="Paste an image URL" maxLength="500" /></label><label className="admin-field admin-field-wide">Or select photo from your device<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseCatalogImage} /></label>
+        <div className="admin-field-wide admin-category-visibility"><label className="admin-toggle-row"><span>Show on Home page</span><input type="checkbox" role="switch" checked={categoryForm.show_on_home} onChange={(event) => setCategoryForm((current) => ({ ...current, show_on_home: event.target.checked }))} /></label><label className="admin-toggle-row"><span>Show in Shop by Category page</span><input type="checkbox" role="switch" checked={categoryForm.show_in_shop} onChange={(event) => setCategoryForm((current) => ({ ...current, show_in_shop: event.target.checked }))} /></label></div><div className="admin-image-preview admin-field-wide">{catalogImagePreview ? <img src={catalogImagePreview} alt="Selected category preview" onLoad={() => setCatalogImageError("")} onError={() => { setCatalogImageConfirmed(false); setCatalogImageError("This photo could not be loaded. Please choose another photo or check the URL."); }} /> : <span className="admin-image-placeholder"><FiTag aria-hidden="true" /></span>}<div><strong>Category image preview</strong><small>{catalogImagePreview ? "Check that this is the correct photo before submitting." : "Please enter an image URL or select a photo."}</small></div></div>{catalogImageError && <p className="admin-image-confirm-error admin-field-wide" role="alert">{catalogImageError}</p>}{catalogImagePreview && <div className="admin-image-confirm admin-field-wide"><strong>Is this photo correct? Please confirm before submitting.</strong><div><button type="button" className="admin-primary-btn" onClick={() => confirmCatalogImage(true)}>Yes, use this photo</button><button type="button" className="admin-secondary-btn" onClick={() => { confirmCatalogImage(false); setCategoryForm((current) => ({ ...current, image: "" })); }}>No, select another</button></div><small>{catalogImageConfirmed ? "Photo confirmed. You can submit the category." : "Please select Yes or choose another photo."}</small></div>}</div><div className="admin-modal-actions"><button type="button" className="admin-secondary-btn" onClick={closeCategoryEditor}>Cancel</button><button type="submit" className="admin-primary-btn" disabled={saving}>{saving ? "Saving…" : editingCategoryId !== null ? "Save category" : "Add category"}</button></div></form></section></div>}
       {modalOpen && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModalOpen(false); }}><section className="admin-product-modal" role="dialog" aria-modal="true" aria-labelledby="admin-product-modal-title"><header><div><p className="admin-kicker">CATALOGUE</p><h2 id="admin-product-modal-title">{editingId ? "Edit product" : "Add a product"}</h2><p>Enter the product details shown to customers.</p></div><button type="button" className="admin-icon-btn admin-modal-close" onClick={() => setModalOpen(false)} aria-label="Close">×</button></header><form onSubmit={saveProduct}><div className="admin-form-grid">
         <label className="admin-field admin-field-wide">Product name<input name="name" value={form.name} onChange={changeField} required maxLength="255" /></label>
         <label className="admin-field">Brand<input name="brand" value={form.brand} onChange={changeField} maxLength="255" /></label>
@@ -638,8 +704,8 @@ export default function AdminPanel() {
         <label className="admin-field">Selling price (₹)<input name="price" type="number" min="0" step="0.01" value={form.price} onChange={changeField} required /></label>
         <label className="admin-field">Discount price (₹)<input name="discount_price" type="number" min="0" step="0.01" value={form.discount_price} onChange={changeField} placeholder="Optional" /></label>
         <div className="admin-field"><strong>Stock quantity</strong><p className="admin-help-text">Stock is supplied through Vendor &amp; Restock after the vendor accepts and delivers the requested quantity.</p></div>
-        <label className="admin-field admin-field-wide">Product image URL<input name="image" type="text" value={form.image} onChange={changeField} placeholder="Paste the existing image URL or /uploads path" /></label>
-        <div className="admin-image-preview admin-field-wide">{form.image || form.name.trim() ? <img src={getProductImage(form.image, form.name, form.category)} alt={`${form.name || "Product"} preview`} onError={(event) => handleProductImageError(event, form.name, form.category)} /> : <span className="admin-image-placeholder"><FiPackage aria-hidden="true" /></span>}<div><strong>Image preview</strong><small>{form.image ? "Keep the existing image URL when updating other product details." : form.name.trim() ? "Showing a matching catalog image when available." : "Add a product name or image URL to preview it."}</small></div></div>
+        <label className="admin-field admin-field-wide">Product image URL<input name="image" type="text" value={form.image} onChange={(event) => changeCatalogImageUrl(event.target.value, (updater) => setForm((current) => updater(current)))} placeholder="Paste an image URL" /></label><label className="admin-field admin-field-wide">Or select photo from your device<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseCatalogImage} /></label>
+        <div className="admin-image-preview admin-field-wide">{catalogImagePreview ? <img src={catalogImagePreview} alt="Selected product preview" onLoad={() => setCatalogImageError("")} onError={() => { setCatalogImageConfirmed(false); setCatalogImageError("This photo could not be loaded. Please choose another photo or check the URL."); }} /> : <span className="admin-image-placeholder"><FiPackage aria-hidden="true" /></span>}<div><strong>Image preview</strong><small>{catalogImagePreview ? "Check that this is the correct photo before submitting." : "Please enter an image URL or select a photo."}</small></div></div>{catalogImageError && <p className="admin-image-confirm-error admin-field-wide" role="alert">{catalogImageError}</p>}{catalogImagePreview && <div className="admin-image-confirm admin-field-wide"><strong>Is this photo correct? Please confirm before submitting.</strong><div><button type="button" className="admin-primary-btn" onClick={() => confirmCatalogImage(true)}>Yes, use this photo</button><button type="button" className="admin-secondary-btn" onClick={() => { confirmCatalogImage(false); setForm((current) => ({ ...current, image: "" })); }}>No, select another</button></div><small>{catalogImageConfirmed ? "Photo confirmed. You can submit the product." : "Please select Yes or choose another photo."}</small></div>}
         <label className="admin-field">Pack size<input name="pack_size" value={form.pack_size} onChange={changeField} /></label>
         <label className="admin-field">Expiry<input name="expiry" value={form.expiry} onChange={changeField} /></label>
         <label className="admin-field">Delivery information<input name="delivery" value={form.delivery} onChange={changeField} /></label>

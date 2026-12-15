@@ -150,25 +150,14 @@ export function handleProductImageError(event, productName, category) {
 }
 
 export function getUniqueProductsByImage(productList) {
-  const seenNames = new Set();
-  const seenImages = new Set();
-
-  return productList.filter((product) => {
-    const name = normalizeProductName(product.name);
-    const image = getProductImage(
-      product.image,
-      product.name,
-      product.category
-    )
-      .split("?")[0]
-      .toLowerCase();
-
-    if (!name || seenNames.has(name) || seenImages.has(image)) {
-      return false;
-    }
-
-    seenNames.add(name);
-    seenImages.add(image);
+  // Images are presentation assets, not product identifiers. Keep distinct
+  // products even when an admin reuses the same image URL.
+  const seenIds = new Set();
+  return (Array.isArray(productList) ? productList : []).filter((product) => {
+    if (product?.id === undefined || product?.id === null) return true;
+    const id = String(product.id);
+    if (seenIds.has(id)) return false;
+    seenIds.add(id);
     return true;
   });
 }
