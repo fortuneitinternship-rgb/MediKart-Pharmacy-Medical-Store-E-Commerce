@@ -18,17 +18,20 @@ DELIVERY_STATUSES = FULFILMENT_STATUSES
 
 def backfill_missing_deliveries(db: Session) -> int:
     """Create a delivery record for every order that does not have one yet."""
-    orders = (
-        db.query(Order)
-        .outerjoin(Delivery, Delivery.order_id == Order.id)
-        .filter(Delivery.id.is_(None))
-        .all()
-    )
+    orders = db.query(Order).order_by(Order.id.asc()).all()
+    created = 0
     for order in orders:
+        existing = (
+            db.query(Delivery.id)
+            .filter(Delivery.order_id == order.id)
+            .first()
+        )
         ensure_delivery(db, order)
+        if existing is None:
+            created += 1
     if orders:
         db.commit()
-    return len(orders)
+    return created
 
 
 def create_delivery(db: Session, data):

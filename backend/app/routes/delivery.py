@@ -606,7 +606,7 @@ def delete_delivery(
 
 # -------------------------------------------------------------------
 # Delivery partner portal: queue, status updates and notifications.
-# Any approved delivery partner can act on any delivery in the queue.
+# Only the assigned partner who accepted the request can advance delivery.
 # -------------------------------------------------------------------
 
 class PartnerStatusUpdate(BaseModel):

@@ -266,3 +266,46 @@
 .delivery-legend i{width:10px;height:10px;border-radius:50%}
 .delivery-legend b{color:#172b4d}
 @media(max-width:650px){.delivery-overview-content{flex-direction:column;gap:22px}.delivery-legend{grid-template-columns:1fr 1fr}.delivery-overview-heading{align-items:flex-start;flex-direction:column}}
+
+
+/* Consolidated delivery management and automatic finance columns */
+.delivery-stats {
+    display: none;
+}
+
+.delivery-overview-card {
+    margin-bottom: 20px;
+}
+
+.delivery-donut {
+    background: var(--delivery-chart, #e7edf5);
+    box-shadow: 0 8px 24px rgba(22, 44, 76, .10);
+    transition: background 300ms ease;
+}
+
+.delivery-donut:before {
+    inset: 22%;
+    box-shadow: inset 0 0 0 1px #edf1f6;
+}
+
+.delivery-money-cell {
+    white-space: nowrap;
+    font-weight: 700;
+    color: #087f5b;
+    font-variant-numeric: tabular-nums;
+}
+
+.delivery-table {
+    min-width: 1320px;
+}
+
+.delivery-table th {
+    white-space: nowrap;
+}
+
+@media (max-width: 650px) {
+    .delivery-overview-content {
+        padding-left: 0;
+        padding-right: 0;
+    }
+}

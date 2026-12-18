@@ -1,5 +1,5 @@
 
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, Float
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.database.database import Base
@@ -35,6 +35,12 @@ class Delivery(Base):
     status = Column(String(50), default="Order Placed", nullable=False)
     estimated_delivery = Column(DateTime, nullable=True)
     delivered_at = Column(DateTime, nullable=True)
+
+    # Finance values are calculated when the customer places the order.
+    # payment_amount mirrors the delivery charge collected for the order.
+    # trip_cost is an estimated operating cost based on the selected distance tier.
+    payment_amount = Column(Float, nullable=False, default=0, server_default="0")
+    trip_cost = Column(Float, nullable=False, default=0, server_default="0")
 
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime, server_default=func.now())

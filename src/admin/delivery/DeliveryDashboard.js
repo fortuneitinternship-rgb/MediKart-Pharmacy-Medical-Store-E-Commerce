@@ -11,19 +11,6 @@ import "./Delivery.css";
 
 const REFRESH_INTERVAL_MS = 15000;
 
-const statCards = [
-    ["Total Deliveries", "total", "total"],
-    ["Order Placed", "order_placed", "order-placed"],
-    ["Order Confirmed", "order_confirmed", "order-confirmed"],
-    ["Packed", "packed", "packed"],
-    ["Shipped", "shipped", "shipped"],
-    ["Out for Delivery", "out_for_delivery", "out-for-delivery"],
-    ["Delivery Failed", "delivery_failed", "delivery-failed"],
-    ["Delivered", "delivered", "delivered"],
-    ["Cancelled", "cancelled", "cancelled"],
-    ["Returned", "returned", "returned"],
-];
-
 const getDeliveryGradient = (stats) => {
     const values = [
         [stats.delivered || 0, "#16a36a"],
@@ -46,7 +33,7 @@ const getDeliveryGradient = (stats) => {
 export default function DeliveryDashboard() {
     const [stats, setStats] = useState({});
     const [deliveries, setDeliveries] = useState([]);
-    const [availablePartners] = useState([]);
+    const [availablePartners, setAvailablePartners] = useState([]);
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState("");
     const [loading, setLoading] = useState(true);
@@ -57,12 +44,16 @@ export default function DeliveryDashboard() {
         try {
             if (!silent) setLoading(true);
             setError("");
-            const [statistics, records] = await Promise.all([
+            const [statistics, records, partners] = await Promise.all([
                 deliveryApi.getStats(),
                 deliveryApi.getAll(search, status),
+                typeof deliveryApi.getAvailablePartners === "function"
+                    ? deliveryApi.getAvailablePartners()
+                    : Promise.resolve([]),
             ]);
             setStats(statistics);
             setDeliveries(records);
+            setAvailablePartners(partners || []);
         } catch (err) {
             setError(getApiErrorMessage(err, "Unable to load delivery records."));
         } finally {
@@ -118,9 +109,9 @@ export default function DeliveryDashboard() {
                 </button>
             </div>
 
-            <section className="delivery-overview-card" aria-label="Delivery status overview">
+            <section className="delivery-overview-card" aria-label="Delivery movement">
                 <div className="delivery-overview-heading">
-                    <div><h2>Delivery Status Overview</h2><p>Live breakdown of all delivery records</p></div>
+                    <div><h2>Delivery Movement</h2><p>Live progress by delivery status</p></div>
                     <strong>{stats.total ?? deliveries.length} Total</strong>
                 </div>
                 <div className="delivery-overview-content">
@@ -139,15 +130,6 @@ export default function DeliveryDashboard() {
                     </div>
                 </div>
             </section>
-
-            <div className="delivery-stats">
-                {statCards.map(([label, key, cssKey]) => (
-                    <div className="delivery-stat-card" key={cssKey}>
-                        <span>{label}</span>
-                        <h2>{stats[key] ?? 0}</h2>
-                    </div>
-                ))}
-            </div>
 
             <div className="delivery-toolbar">
                 <input
@@ -183,6 +165,8 @@ export default function DeliveryDashboard() {
                                 <th>Delivery Partner</th>
                                 <th>Phone</th>
                                 <th>Status</th>
+                                <th>Payment (₹)</th>
+                                <th>Trip cost (₹)</th>
                                 <th>Update Status</th>
                             </tr>
                         </thead>
@@ -232,11 +216,17 @@ export default function DeliveryDashboard() {
                                             )}
                                             {item.assignment_status === "Rejected" && <small className="delivery-rejected-label">Previous request rejected</small>}
                                         </td>
-                                        <td>{maskPhone(item.delivery_phone || item.customer_phone)}</td>
+                                        <td>{maskPhone(item.customer_phone || item.delivery_phone)}</td>
                                         <td>
                                             <span className={`delivery-badge ${statusClassName(item.status)}`}>
                                                 {item.status}
                                             </span>
+                                        </td>
+                                        <td className="delivery-money-cell">
+                                            ₹{Number(item.payment_amount || 0).toFixed(2)}
+                                        </td>
+                                        <td className="delivery-money-cell">
+                                            ₹{Number(item.trip_cost || 0).toFixed(2)}
                                         </td>
                                         <td>
                                             <select
@@ -257,7 +247,7 @@ export default function DeliveryDashboard() {
 
                             {deliveries.length === 0 && (
                                 <tr>
-                                    <td colSpan="7">No deliveries found.</td>
+                                    <td colSpan="9">No deliveries found.</td>
                                 </tr>
                             )}
                         </tbody>

@@ -16,6 +16,7 @@ the delivery status so the customer, admin and delivery screens always agree.
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Iterable
 
 from sqlalchemy.orm import Session
@@ -119,6 +120,29 @@ def allowed_next_statuses(current: str, actor: str) -> set[str]:
     return set()
 
 
+def calculate_delivery_finance(order: Order) -> tuple[float, float]:
+    """
+    Calculate delivery finance at order placement.
+
+    Payment is the full order amount payable by the customer.
+    Trip cost is an estimated operating cost by selected distance tier:
+    short=₹20, medium=₹35, long=₹50. Replace these tier rates with
+    measured route/fuel costs if the business later stores actual trip data.
+    """
+    payment = Decimal(str(getattr(order, "total_amount", 0) or 0))
+    distance = str(getattr(order, "delivery_distance", "short") or "short").strip().lower()
+    trip_rates = {
+        "short": Decimal("20.00"),
+        "medium": Decimal("35.00"),
+        "long": Decimal("50.00"),
+    }
+    trip_cost = trip_rates.get(distance, Decimal("20.00"))
+    return (
+        float(payment.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+        float(trip_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+    )
+
+
 def ensure_delivery(db: Session, order: Order) -> Delivery:
     """Return the delivery for an order, creating it for legacy orders."""
 
@@ -127,6 +151,8 @@ def ensure_delivery(db: Session, order: Order) -> Delivery:
         .filter(Delivery.order_id == order.id)
         .first()
     )
+
+    payment_amount, trip_cost = calculate_delivery_finance(order)
 
     if delivery is None:
         address = ", ".join(
@@ -153,10 +179,18 @@ def ensure_delivery(db: Session, order: Order) -> Delivery:
                 if mapped in FULFILMENT_STATUSES
                 else ORDER_PLACED
             ),
+            payment_amount=payment_amount,
+            trip_cost=trip_cost,
         )
 
         db.add(delivery)
         db.flush()
+    else:
+        # Populate finance for records created before these columns existed.
+        if not delivery.payment_amount:
+            delivery.payment_amount = payment_amount
+        if not delivery.trip_cost:
+            delivery.trip_cost = trip_cost
 
     return delivery
 

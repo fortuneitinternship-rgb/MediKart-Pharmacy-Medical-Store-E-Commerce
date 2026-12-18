@@ -17,7 +17,7 @@ from app.schemas.order import (
     OrderCreate,
     OrderResponse,
 )
-from app.services.fulfilment import customer_cancel_allowed
+from app.services.fulfilment import customer_cancel_allowed, calculate_delivery_finance
 from app.services.identifiers import (
     generate_unique_order_id,
     generate_unique_tracking_id,
@@ -250,6 +250,7 @@ def create_order(
                 )
             )
 
+        payment_amount, trip_cost = calculate_delivery_finance(new_order)
         db.add(
             Delivery(
                 order_id=new_order.id,
@@ -267,6 +268,8 @@ def create_order(
                 ),
                 tracking_id=generate_unique_tracking_id(db),
                 status="Order Placed",
+                payment_amount=payment_amount,
+                trip_cost=trip_cost,
             )
         )
 

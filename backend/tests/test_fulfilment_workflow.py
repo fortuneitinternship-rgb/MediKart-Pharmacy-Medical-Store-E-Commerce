@@ -324,6 +324,13 @@ def test_partner_full_delivery_cycle_with_failure_and_retry(client, world):
             json={"status": status_value},
         )
 
+    accepted = client.post(
+        f"/api/delivery/deliveries/{delivery_id}/decision",
+        headers=auth(ravi),
+        json={"decision": "accept"},
+    )
+    assert accepted.status_code == 200, accepted.text
+
     shipped = partner_set(ravi, "Shipped")
     assert shipped.status_code == 200, shipped.text
     assert shipped.json()["status"] == "Shipped"
@@ -351,22 +358,47 @@ def test_partner_full_delivery_cycle_with_failure_and_retry(client, world):
         assert saved_delivery.delivered_at is not None
 
 
-def test_any_approved_partner_can_act_on_the_queue(client, world):
+def test_only_assigned_partner_can_act_and_must_accept_first(client, world):
     order = place_order(client, world["customer_token"])
     for step in ["Order Confirmed", "Packed"]:
         set_status(client, world["admin_token"], order["order_id"], step)
     with SessionLocal() as db:
         delivery_id = db.query(Delivery).filter(Delivery.order_id == order["id"]).one().id
 
+    ravi = partner_token(client, "ravi@example.com")
     sita = partner_token(client, "sita@example.com")
-    response = client.patch(
+
+    # The assigned partner cannot ship before accepting the request.
+    pending = client.patch(
+        f"/api/delivery/deliveries/{delivery_id}/status",
+        headers=auth(ravi),
+        json={"status": "Shipped"},
+    )
+    assert pending.status_code == 409
+    assert "accept" in pending.json()["detail"].lower()
+
+    # A different approved partner cannot take over another partner's job.
+    wrong_partner = client.patch(
         f"/api/delivery/deliveries/{delivery_id}/status",
         headers=auth(sita),
         json={"status": "Shipped"},
     )
-    assert response.status_code == 200
-    assert response.json()["status"] == "Shipped"
+    assert wrong_partner.status_code == 403
 
+    accepted = client.post(
+        f"/api/delivery/deliveries/{delivery_id}/decision",
+        headers=auth(ravi),
+        json={"decision": "accept"},
+    )
+    assert accepted.status_code == 200
+
+    shipped = client.patch(
+        f"/api/delivery/deliveries/{delivery_id}/status",
+        headers=auth(ravi),
+        json={"status": "Shipped"},
+    )
+    assert shipped.status_code == 200, shipped.text
+    assert shipped.json()["status"] == "Shipped"
 
 def test_partner_cannot_set_packed_or_confirmed(client, world):
     order = place_order(client, world["customer_token"])

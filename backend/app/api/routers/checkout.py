@@ -22,6 +22,7 @@ from app.services.identifiers import (
     generate_unique_order_id,
     generate_unique_tracking_id,
 )
+from app.services.fulfilment import calculate_delivery_finance
 
 router = APIRouter(
     prefix="/api/checkout",
@@ -399,6 +400,7 @@ def create_checkout_order(
         db.flush()  # Obtain order.id before adding order items.
 
         tracking_id = generate_unique_tracking_id(db)
+        payment_amount, trip_cost = calculate_delivery_finance(order)
         db.add(
             Delivery(
                 order_id=order.id,
@@ -416,6 +418,8 @@ def create_checkout_order(
                 ),
                 tracking_id=tracking_id,
                 status="Order Placed",
+                payment_amount=payment_amount,
+                trip_cost=trip_cost,
             )
         )
 
@@ -497,6 +501,8 @@ def create_checkout_order(
             "discount": order.discount,
             "tax_amount": order.tax_amount,
             "delivery_charge": order.delivery_charge,
+            "payment_amount": payment_amount,
+            "trip_cost": trip_cost,
             "total_amount": order.total_amount,
             "status": order.status,
             "created_at": order.created_at,

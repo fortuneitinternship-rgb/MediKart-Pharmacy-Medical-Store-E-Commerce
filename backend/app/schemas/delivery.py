@@ -43,6 +43,8 @@ class DeliveryResponse(BaseModel):
     estimated_delivery: Optional[datetime]
     delivered_at: Optional[datetime]
     notes: Optional[str]
+    payment_amount: float = 0
+    trip_cost: float = 0
     created_at: Optional[datetime]
 
     model_config = ConfigDict(from_attributes=True)
